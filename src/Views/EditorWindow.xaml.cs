@@ -70,6 +70,7 @@ public partial class EditorWindow : Window
     {
         _originalBitmap = bitmap;
         InitializeComponent();
+        InitializeCropControls();
         HistoryList.ItemsSource = _historyItems;
         Loaded += EditorWindow_Loaded;
         KeyDown += EditorWindow_KeyDown;
@@ -169,6 +170,14 @@ public partial class EditorWindow : Window
                 e.Handled = true;
                 return;
             }
+        }
+
+        if (_currentTool == "Crop" && e.Key is Key.Enter or Key.Escape)
+        {
+            if (e.Key == Key.Enter) ApplyCrop();
+            else SelectTool("Select");
+            e.Handled = true;
+            return;
         }
 
         // ESC to close editor
@@ -299,6 +308,7 @@ public partial class EditorWindow : Window
         }
 
         StatusText.Text = $"도구: {GetToolDisplayName(toolName)}";
+        SelectCropTool(toolName == "Crop");
     }
 
     private string GetToolDisplayName(string toolName)
@@ -331,6 +341,7 @@ public partial class EditorWindow : Window
             _undoStack.RemoveFirst();
             DrawingCanvas.Children.Clear();
             LoadImage(_originalBitmap);
+            UpdateImageSizeText();
             CopyToClipboard(automatic: true);
             StatusText.Text = "실행 취소됨";
         }
@@ -345,6 +356,7 @@ public partial class EditorWindow : Window
             _redoStack.RemoveFirst();
             DrawingCanvas.Children.Clear();
             LoadImage(_originalBitmap);
+            UpdateImageSizeText();
             CopyToClipboard(automatic: true);
             StatusText.Text = "다시 실행됨";
         }
@@ -482,6 +494,12 @@ public partial class EditorWindow : Window
         BaseImage.Source = BitmapToImageSource(bitmap);
         DrawingCanvas.Width = bitmap.Width;
         DrawingCanvas.Height = bitmap.Height;
+        if (_currentTool == "Crop")
+        {
+            CancelCropDrag();
+            _cropSelection = new CropSelection(bitmap.Size);
+            LayoutCropSelection();
+        }
 
         // Apply initial zoom setting
         ApplyInitialZoom(bitmap.Width, bitmap.Height);
@@ -597,6 +615,12 @@ public partial class EditorWindow : Window
             return;
 
         _startPoint = e.GetPosition(DrawingCanvas);
+        if (_currentTool == "Crop")
+        {
+            StartCropDrag(_startPoint);
+            e.Handled = true;
+            return;
+        }
 
         if (_currentTool == "Text")
         {
@@ -624,6 +648,11 @@ public partial class EditorWindow : Window
 
     private void DrawingCanvas_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
+        if (_currentTool == "Crop")
+        {
+            MoveCropDrag(e.GetPosition(DrawingCanvas));
+            return;
+        }
         if (!_isDrawing || _currentShape == null) return;
 
         Point currentPoint = e.GetPosition(DrawingCanvas);
@@ -632,6 +661,13 @@ public partial class EditorWindow : Window
 
     private void DrawingCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_currentTool == "Crop")
+        {
+            MoveCropDrag(e.GetPosition(DrawingCanvas));
+            CancelCropDrag();
+            e.Handled = true;
+            return;
+        }
         if (_isDrawing)
         {
             _isDrawing = false;
@@ -641,11 +677,6 @@ public partial class EditorWindow : Window
             {
                 ApplyBlurEffect(blurRect);
                 DrawingCanvas.Children.Remove(blurRect);
-            }
-            else if (_currentTool == "Crop" && _currentShape is Rectangle cropRect)
-            {
-                ApplyCropEffect(cropRect);
-                DrawingCanvas.Children.Remove(cropRect);
             }
             else if (_currentShape != null && _currentTool != "Select")
             {
@@ -742,14 +773,6 @@ public partial class EditorWindow : Window
                 StrokeThickness = 1,
                 StrokeDashArray = new DoubleCollection { 4, 2 },
                 Fill = new SolidColorBrush(Color.FromArgb(30, 0, 0, 255))
-            },
-            "Crop" => new Rectangle
-            {
-                Stroke = new SolidColorBrush(Colors.Blue),
-                StrokeThickness = 2,
-                StrokeDashArray = new DoubleCollection { 4, 2 },
-                Fill = new SolidColorBrush(Color.FromArgb(30, 0, 0, 255)),
-                Tag = "CropRect"
             },
             _ => null
         };
@@ -1065,54 +1088,6 @@ public partial class EditorWindow : Window
     }
     #endregion
 
-    #region Crop
-    private void BtnCrop_Click(object sender, RoutedEventArgs e)
-    {
-        SelectTool("Crop");
-        StatusText.Text = "드래그하여 자를 영역을 선택하세요";
-    }
-
-    private void ApplyCropEffect(Rectangle cropRect)
-    {
-        int x = (int)Canvas.GetLeft(cropRect);
-        int y = (int)Canvas.GetTop(cropRect);
-        int width = (int)cropRect.Width;
-        int height = (int)cropRect.Height;
-
-        if (width > 5 && height > 5)
-        {
-            SaveState();
-
-            x = Math.Max(0, x);
-            y = Math.Max(0, y);
-            width = Math.Min(width, _originalBitmap.Width - x);
-            height = Math.Min(height, _originalBitmap.Height - y);
-
-            if (width <= 0 || height <= 0) return;
-
-            var cropRegion = new System.Drawing.Rectangle(x, y, width, height);
-            var croppedBitmap = _originalBitmap.Clone(cropRegion, _originalBitmap.PixelFormat);
-
-            _originalBitmap.Dispose();
-            _originalBitmap = croppedBitmap;
-
-            DrawingCanvas.Children.Clear();
-            LoadImage(_originalBitmap);
-            UpdateImageSizeText();
-            CopyToClipboard(automatic: true);
-
-            StatusText.Text = "이미지가 잘렸습니다";
-        }
-        else
-        {
-            StatusText.Text = "선택 영역이 너무 작습니다";
-        }
-
-        // Return to Select tool after crop
-        SelectTool("Select");
-    }
-    #endregion
-
     private void UpdateImageSizeText()
     {
         ImageSizeText.Text = $"{_originalBitmap.Width} x {_originalBitmap.Height} px";
@@ -1174,6 +1149,7 @@ public partial class EditorWindow : Window
 
     private void EnterOcrMode()
     {
+        if (_currentTool == "Crop") SelectTool("Select");
         _isOcrMode = true;
         _selectedOcrWords.Clear();
         _ocrWordBorders.Clear();
@@ -1581,6 +1557,7 @@ public partial class EditorWindow : Window
         CanvasScale.ScaleX = _zoomLevel / VisualTreeHelper.GetDpi(this).DpiScaleX;
         CanvasScale.ScaleY = _zoomLevel / VisualTreeHelper.GetDpi(this).DpiScaleY;
         UpdateZoomText();
+        LayoutCropSelection();
     }
 
     private void UpdateZoomText()

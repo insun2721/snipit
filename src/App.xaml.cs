@@ -191,7 +191,7 @@ public partial class App : System.Windows.Application
 
             if (overlay.CapturedImage != null)
             {
-                await OpenEditorAsync(overlay.CapturedImage);
+                await OpenEditorAsync(overlay.CapturedImage, overlay.OpenInEditor);
             }
         }
         catch (Exception ex)
@@ -252,14 +252,14 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private static async Task OpenEditorAsync(System.Drawing.Bitmap bitmap)
+    private static async Task OpenEditorAsync(System.Drawing.Bitmap bitmap, bool forceEditor = false)
     {
         // The editor can replace or dispose its image independently of the history save.
         using var historyBitmap = (System.Drawing.Bitmap)bitmap.Clone();
         try
         {
             var config = AppSettingsConfig.Instance;
-            if (config.SilentMode)
+            if (config.SilentMode && !forceEditor)
             {
                 _lastSilentCapture?.Dispose();
                 _lastSilentCapture = (System.Drawing.Bitmap)bitmap.Clone();

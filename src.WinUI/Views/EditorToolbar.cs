@@ -43,6 +43,7 @@ internal sealed partial class EditorWindow
   var stroke=Group();stroke.Children.Add(Ui.Text(Ui.L("두께"),12));var slider=new Slider{Minimum=1,Maximum=40,Value=thickness.Value,Width=90,VerticalAlignment=VerticalAlignment.Center};slider.ValueChanged+=(_,_)=>thickness.Value=slider.Value;thickness.ValueChanged+=(_,_)=>{if(double.IsFinite(thickness.Value))slider.Value=thickness.Value;};stroke.Children.Add(slider);stroke.Children.Add(thickness);
   foreach(var font in new[]{"Malgun Gothic","NanumGothic","Gulim","Dotum","Batang","Arial","Times New Roman","Consolas","Segoe UI"})fonts.Items.Add(font);fonts.SelectedIndex=0;
   foreach(var child in new UIElement[]{Ui.Text(Ui.L("글꼴"),12),fonts,fontSize,bold,italic})textOptions.Children.Add(child);
+  wrap.Children.Add(cropActions);
   var panel=new StackPanel();panel.Children.Add(wrap);panel.Children.Add(textOptions);SetColor(selectedColor);SelectTool(lastTool,Ui.ToolLabel(lastTool));
   return new Border{Child=panel,Background=new SolidColorBrush(Microsoft.UI.Colors.White),BorderBrush=Ui.SoftBlue,BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(4,4,4,8),Margin=new Thickness(0,0,0,8)};
  }

@@ -272,6 +272,12 @@
                 <Button x:Name="BtnCrop" AutomationProperties.Name="자르기" Style="{StaticResource ToolButtonStyle}" ToolTip="자르기" Click="BtnCrop_Click" Margin="8,0">
                     <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7A8;" FontSize="18"/>
                 </Button>
+                <StackPanel x:Name="CropActions" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Click="BtnApplyCrop_Click"
+                            Margin="0,0,4,0" Padding="8,4" Content="자르기 적용"/>
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Click="BtnCancelCrop_Click"
+                            Padding="8,4" Content="자르기 취소"/>
+                </StackPanel>
             </WrapPanel>
             </StackPanel>
         </Border>
@@ -301,7 +307,7 @@
                                VerticalAlignment="Top"/>
 
                         <!-- Drawing canvas - overlays image exactly -->
-                        <Canvas x:Name="DrawingCanvas"
+                        <Canvas x:Name="DrawingCanvas" Focusable="True"
                                 MouseLeftButtonDown="DrawingCanvas_MouseLeftButtonDown"
                                 MouseMove="DrawingCanvas_MouseMove"
                                 MouseLeftButtonUp="DrawingCanvas_MouseLeftButtonUp"
@@ -309,6 +315,9 @@
                                 ClipToBounds="True"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Top"/>
+                        <Canvas x:Name="CropCanvas" IsHitTestVisible="False" ClipToBounds="True"
+                                Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                Width="{Binding Width, ElementName=DrawingCanvas}" Height="{Binding Height, ElementName=DrawingCanvas}"/>
                     </Grid>
                 </Border>
             </ScrollViewer>

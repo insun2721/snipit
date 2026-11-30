@@ -243,6 +243,30 @@ public static class ImageProcessingHelper
         return thumbnail;
     }
 
+    // An odd crop size places the pointed-at pixel directly under the center marker.
+    internal static Bitmap CreateMagnifierCrop(Bitmap source, int pixelX, int pixelY, int size)
+    {
+        var bounds = new Rectangle(0, 0, source.Width, source.Height);
+        pixelX = Math.Clamp(pixelX, bounds.Left, bounds.Right - 1);
+        pixelY = Math.Clamp(pixelY, bounds.Top, bounds.Bottom - 1);
+        var requested = new Rectangle(pixelX - size / 2, pixelY - size / 2, size, size);
+        if (bounds.Contains(requested))
+            return source.Clone(requested, source.PixelFormat);
+
+        var visible = Rectangle.Intersect(bounds, requested);
+        var crop = new Bitmap(size, size, source.PixelFormat);
+        try
+        {
+            CopyRegion(source, crop, visible, new Point(visible.X - requested.X, visible.Y - requested.Y));
+            return crop;
+        }
+        catch
+        {
+            crop.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>
     /// Copies pixels from source to destination using Span for efficiency
     /// </summary>

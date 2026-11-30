@@ -135,11 +135,12 @@ public sealed partial class App : Application
             if (mode == "Window" && ownTarget) { target = SnipIt.Utils.NativeMethods.GetForegroundWindow(); if (target == Ui.Handle(Main) || Editors.Any(editor => target == Ui.Handle(editor)) || target == IntPtr.Zero) throw new InvalidOperationException(Ui.L("캡처할 창을 선택한 뒤 활성 창 단축키를 사용해 주세요.")); }
             if (mode == "Region" || mode == "Gif")
             {
-                var bounds = ScreenCaptureService.GetVirtualScreenBoundsPhysical(); using var full = ScreenCaptureService.CaptureFullScreen(); var selection = await CaptureOverlay.Select(full, bounds);
+                var bounds = ScreenCaptureService.GetVirtualScreenBoundsPhysical(); using var full = ScreenCaptureService.CaptureFullScreen(); var selection = await CaptureOverlay.Select(full, bounds, editOnEscape: mode == "Region");
                 if (selection == null) return;
-                if (mode == "Gif") { new RecordingWindow(selection.Value).Activate(); completed = true; return; }
-                var relative = new Rectangle(selection.Value.X - bounds.X, selection.Value.Y - bounds.Y, selection.Value.Width, selection.Value.Height);
-                await Complete(full.Clone(relative, System.Drawing.Imaging.PixelFormat.Format32bppArgb));
+                var selectedBounds = selection.Value.Bounds;
+                if (mode == "Gif") { new RecordingWindow(selectedBounds).Activate(); completed = true; return; }
+                var relative = new Rectangle(selectedBounds.X - bounds.X, selectedBounds.Y - bounds.Y, selectedBounds.Width, selectedBounds.Height);
+                await Complete(full.Clone(relative, System.Drawing.Imaging.PixelFormat.Format32bppArgb), selection.Value.OpenInEditor);
                 completed = true;
             }
             else { var bitmap = mode == "Window" ? ScreenCaptureService.CaptureWindow(target) : ScreenCaptureService.CaptureFullScreen(); if (bitmap != null) { await Complete(bitmap); completed = true; } }
@@ -152,20 +153,22 @@ public sealed partial class App : Application
             Busy = false;
         }
     }
-    private static async Task Complete(Bitmap bitmap)
+    private static async Task Complete(Bitmap bitmap, bool forceEditor = false)
     {
         try
         {
             CaptureHistoryItem? item = null;
             try { item = await HistoryStore.Instance.Add(bitmap); }
             catch (Exception ex) { Notify(Ui.L("캡처 이력 저장 실패: ") + ex.Message); }
-            if (AppSettingsConfig.Instance.CopyToClipboard || AppSettingsConfig.Instance.SilentMode)
+            var config = AppSettingsConfig.Instance;
+            var silentMode = config.SilentMode && !forceEditor;
+            if (config.CopyToClipboard || silentMode)
             {
                 try { await Copy(bitmap); }
                 catch (Exception ex) { Notify(Ui.L("클립보드 복사 실패: ") + ex.Message); }
             }
             if (AppSettingsConfig.Instance.PlaySound) System.Media.SystemSounds.Asterisk.Play();
-            if (AppSettingsConfig.Instance.SilentMode) { silent?.Dispose(); silent = (Bitmap)bitmap.Clone(); new QuickCaptureWindow().Activate(); } else { var editing = bitmap; bitmap = null!; await OpenEditor(editing, item); }
+            if (silentMode) { silent?.Dispose(); silent = (Bitmap)bitmap.Clone(); new QuickCaptureWindow().Activate(); } else { var editing = bitmap; bitmap = null!; await OpenEditor(editing, item); }
         }
         finally { bitmap?.Dispose(); }
     }

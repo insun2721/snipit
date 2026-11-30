@@ -31,13 +31,23 @@ public partial class CaptureOverlay : Window
     private readonly int _magnifierUpdateIntervalMs = NativeMethods.GetFrameIntervalMs();
 
     public Bitmap? CapturedImage { get; private set; }
+    internal bool OpenInEditor { get; private set; }
 
     public CaptureOverlay()
     {
-        // Capture screen before showing overlay
-        _screenBitmap = ScreenCaptureService.CaptureFullScreen();
-
         InitializeComponent();
+        _screenBitmap = ScreenCaptureService.CaptureFullScreen();
+        try
+        {
+            BackgroundImage.Source = BitmapToImageSource(_screenBitmap);
+            InitializeOverlays();
+            Cursor = System.Windows.Interop.CursorInteropHelper.Create(CapturePointer.Create());
+        }
+        catch
+        {
+            _screenBitmap.Dispose();
+            throw;
+        }
 
         // Initial size (will be adjusted in SourceInitialized)
         Left = SystemParameters.VirtualScreenLeft;
@@ -47,6 +57,7 @@ public partial class CaptureOverlay : Window
 
         SourceInitialized += CaptureOverlay_SourceInitialized;
         Loaded += CaptureOverlay_Loaded;
+        OverlayCanvas.SizeChanged += (_, _) => UpdateOverlays(_isSelecting ? GetSelectionRect() : new Rect(0, 0, 0, 0));
     }
 
     private void CaptureOverlay_SourceInitialized(object? sender, EventArgs e)
@@ -86,13 +97,8 @@ public partial class CaptureOverlay : Window
             maxX - minX, maxY - minY,
             SWP_NOZORDER | SWP_NOACTIVATE);
 
-        // Store the offset for coordinate conversion
-        _screenOffsetX = minX;
-        _screenOffsetY = minY;
     }
 
-    private int _screenOffsetX;
-    private int _screenOffsetY;
 
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
@@ -128,42 +134,11 @@ public partial class CaptureOverlay : Window
 
     private void CaptureOverlay_Loaded(object sender, RoutedEventArgs e)
     {
-        // Set the background image
-        if (_screenBitmap != null)
+        if (NativeMethods.GetCursorPos(out var cursor))
         {
-            BackgroundImage.Source = BitmapToImageSource(_screenBitmap);
+            _currentPoint = PointFromScreen(new System.Windows.Point(cursor.X, cursor.Y));
+            UpdateInfoPanel(_currentPoint);
         }
-
-        // Initialize overlay rectangles
-        InitializeOverlays();
-
-        // Move cursor position to be relative to virtual screen and update info panel
-        var virtualScreen = ScreenCaptureService.GetVirtualScreenBounds();
-        if (GetCursorPos(out var cursorPos))
-        {
-            // Convert screen coordinates to window coordinates
-            var windowPos = new System.Windows.Point(
-                cursorPos.X - virtualScreen.Left,
-                cursorPos.Y - virtualScreen.Top);
-            UpdateInfoPanel(windowPos);
-
-            // Move the info panel to cursor location
-            InfoPanel.Margin = new Thickness(windowPos.X + 10, windowPos.Y + 10, 0, 0);
-        }
-        else
-        {
-            UpdateInfoPanel(new System.Windows.Point(0, 0));
-        }
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int X;
-        public int Y;
     }
 
     private void InitializeOverlays()
@@ -305,26 +280,41 @@ public partial class CaptureOverlay : Window
 
     private void UpdateInfoPanel(System.Windows.Point position)
     {
-        if (_isSelecting)
+        var screenPoint = PointToScreen(position);
+        var monitor = System.Windows.Forms.Screen.FromPoint(
+            new System.Drawing.Point((int)screenPoint.X, (int)screenPoint.Y)).Bounds;
+        if (_isSelecting && _screenBitmap != null)
         {
             var rect = GetSelectionRect();
-            SizeText.Text = $"{(int)rect.Width} x {(int)rect.Height}";
+            SizeText.Text = $"{(int)(rect.Width * _screenBitmap.Width / ActualWidth)} × " +
+                $"{(int)(rect.Height * _screenBitmap.Height / ActualHeight)} px";
         }
         else
         {
-            SizeText.Text = $"X: {(int)position.X}  Y: {(int)position.Y}";
+            SizeText.Text = $"X: {(int)screenPoint.X}  Y: {(int)screenPoint.Y}";
         }
+
+        InfoPanel.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = InfoPanel.DesiredSize;
+        var topLeft = PointFromScreen(new System.Windows.Point(monitor.Left, monitor.Top));
+        var bottomRight = PointFromScreen(new System.Windows.Point(monitor.Right, monitor.Bottom));
+        const double gap = 14;
+        var left = position.X + gap;
+        if (left + size.Width > bottomRight.X) left = position.X - size.Width - gap;
+        var top = position.Y - size.Height - gap;
+        if (top < topLeft.Y) top = position.Y + gap;
+        Canvas.SetLeft(InfoPanel, Math.Clamp(left, topLeft.X, Math.Max(topLeft.X, bottomRight.X - size.Width)));
+        Canvas.SetTop(InfoPanel, Math.Clamp(top, topLeft.Y, Math.Max(topLeft.Y, bottomRight.Y - size.Height)));
     }
 
     private void UpdateMagnifier(System.Windows.Point position)
     {
-        if (_screenBitmap == null) return;
+        if (_screenBitmap == null || ActualWidth <= 0 || ActualHeight <= 0) return;
 
         var magnifierPos = AppSettingsConfig.Instance.MagnifierPosition;
         double magX, magY;
         const double magSize = 120;
         const double padding = 20;
-        const double infoPanelHeight = 30;
 
         // Calculate magnifier position based on setting
         switch (magnifierPos)
@@ -362,12 +352,12 @@ public partial class CaptureOverlay : Window
 
             case MagnifierPosition.ScreenBottomLeft:
                 magX = 20;
-                magY = ActualHeight - magSize - infoPanelHeight - 30;
+                magY = ActualHeight - magSize - 20;
                 break;
 
             case MagnifierPosition.ScreenBottomRight:
                 magX = ActualWidth - magSize - 20;
-                magY = ActualHeight - magSize - infoPanelHeight - 30;
+                magY = ActualHeight - magSize - 20;
                 break;
 
             case MagnifierPosition.TopLeft:
@@ -379,37 +369,16 @@ public partial class CaptureOverlay : Window
                 break;
         }
 
+        var dpi = VisualTreeHelper.GetDpi(Magnifier);
+        CenterMarker.Width = 5 / dpi.DpiScaleX;
+        CenterMarker.Height = 5 / dpi.DpiScaleY;
         Magnifier.Margin = new Thickness(magX, magY, 0, 0);
         Magnifier.Visibility = Visibility.Visible;
 
-        // Position InfoPanel below magnifier
-        InfoPanel.Margin = new Thickness(magX, magY + magSize + 5, 0, 0);
-
-        // Create magnified view (account for DPI scaling)
-        int srcX = Math.Max(0, (int)(position.X * _screenBitmap.Width / ActualWidth) - 30);
-        int srcY = Math.Max(0, (int)(position.Y * _screenBitmap.Height / ActualHeight) - 30);
-        int srcWidth = Math.Min(60, _screenBitmap.Width - srcX);
-        int srcHeight = Math.Min(60, _screenBitmap.Height - srcY);
-
-        if (srcWidth > 0 && srcHeight > 0)
-        {
-            try
-            {
-                var cropRect = new System.Drawing.Rectangle(srcX, srcY, srcWidth, srcHeight);
-                using var cropped = _screenBitmap.Clone(cropRect, _screenBitmap.PixelFormat);
-                using var scaled = new Bitmap(120, 120);
-                using var g = Graphics.FromImage(scaled);
-                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-                g.DrawImage(cropped, 0, 0, 120, 120);
-
-                MagnifierImage.Source = BitmapToImageSource(scaled);
-            }
-            catch
-            {
-                // Ignore magnifier errors
-            }
-        }
+        var pixelX = (int)(position.X * _screenBitmap.Width / ActualWidth);
+        var pixelY = (int)(position.Y * _screenBitmap.Height / ActualHeight);
+        using var crop = ImageProcessingHelper.CreateMagnifierCrop(_screenBitmap, pixelX, pixelY, 61);
+        MagnifierImage.Source = BitmapToImageSource(crop);
     }
 
     private void CaptureSelection(Rect rect)
@@ -449,8 +418,19 @@ public partial class CaptureOverlay : Window
         switch (e.Key)
         {
             case Key.Escape:
-                CapturedImage = null;
-                Close();
+                e.Handled = true;
+                OpenInEditor = true;
+                var selection = GetSelectionRect();
+                if (_isSelecting && selection.Width > 5 && selection.Height > 5)
+                {
+                    CaptureSelection(selection);
+                }
+                else
+                {
+                    CapturedImage = _screenBitmap;
+                    _screenBitmap = null;
+                    Close();
+                }
                 break;
 
             case Key.Enter:
@@ -516,16 +496,12 @@ public partial class CaptureOverlay : Window
             int newX = currentPos.X + deltaX;
             int newY = currentPos.Y + deltaY;
 
-            // Clamp to screen bounds
-            newX = Math.Max(0, Math.Min(newX, (int)SystemParameters.VirtualScreenWidth - 1));
-            newY = Math.Max(0, Math.Min(newY, (int)SystemParameters.VirtualScreenHeight - 1));
+            var bounds = ScreenCaptureService.GetVirtualScreenBoundsPhysical();
+            newX = Math.Clamp(newX, bounds.Left, bounds.Right - 1);
+            newY = Math.Clamp(newY, bounds.Top, bounds.Bottom - 1);
 
             NativeMethods.SetCursorPos(newX, newY);
-
-            // Update internal position and UI
-            _currentPoint = new System.Windows.Point(
-                newX - SystemParameters.VirtualScreenLeft,
-                newY - SystemParameters.VirtualScreenTop);
+            _currentPoint = PointFromScreen(new System.Windows.Point(newX, newY));
 
             UpdateInfoPanel(_currentPoint);
             UpdateMagnifier(_currentPoint);
@@ -580,6 +556,7 @@ public partial class CaptureOverlay : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        Cursor?.Dispose();
         _screenBitmap?.Dispose();
         base.OnClosed(e);
     }

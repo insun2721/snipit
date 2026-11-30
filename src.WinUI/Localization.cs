@@ -45,6 +45,10 @@ Windows 자동 실행 시 트레이에서 시작|Start in tray at Windows login
 두께|Width
 두께와 글자 크기를 숫자로 입력해 주세요.|Enter numeric stroke width and font size.
 드래그해서 영역 선택 · Esc 취소|Drag to select · Esc to cancel
+드래그해서 영역 선택 · Esc 편집기로 열기|Drag to select · Esc to open in editor
+Enter 적용 · Esc 취소|Enter to apply · Esc to cancel
+자르기 적용|Apply crop
+자르기 취소|Cancel crop
 마우스 커서 포함|Include mouse cursor
 블러|Blur
 빠른 저장 시 경로 자동 지정|Quick save to the default folder
@@ -106,6 +110,7 @@ Windows 자동 실행 시 트레이에서 시작|Start in tray at Windows login
 최근 캡처 열기 실패: |Could not open latest capture: 
 최근 캡처 편집|Edit latest capture
 취소 · Esc|Cancel · Esc
+캡처 취소|Cancel capture
 캡처 단축키 기본값|Reset capture shortcuts
 캡처 소리|Capture sound
 캡처 실패: |Capture failed: 

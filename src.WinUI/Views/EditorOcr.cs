@@ -39,6 +39,7 @@ internal sealed partial class EditorWindow
     }
     private void EnterOcr(OcrResultWithRegions result)
     {
+        if (tool == "Crop") SelectTool("Select", Ui.ToolLabel("Select"));
         ExitOcr();
         ocrResult = result;
         ocrLayer = new Canvas { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };

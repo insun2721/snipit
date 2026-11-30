@@ -8,7 +8,6 @@
         Topmost="True"
         ShowInTaskbar="False"
         WindowState="Normal"
-        Cursor="Cross"
         KeyDown="Window_KeyDown">
 
     <Grid x:Name="MainGrid">
@@ -16,27 +15,13 @@
         <Image x:Name="BackgroundImage" Stretch="Fill"/>
 
         <!-- Dark overlay -->
-        <Canvas x:Name="OverlayCanvas" Background="#80000000"
+        <Canvas x:Name="OverlayCanvas" Background="Transparent"
                 MouseLeftButtonDown="Canvas_MouseLeftButtonDown"
                 MouseMove="Canvas_MouseMove"
                 MouseLeftButtonUp="Canvas_MouseLeftButtonUp">
 
             <!-- Selection rectangle (will be drawn programmatically) -->
         </Canvas>
-
-        <!-- Info panel -->
-        <Border x:Name="InfoPanel"
-                Background="#DD000000"
-                CornerRadius="4"
-                Padding="10,6"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Top"
-                Margin="10"
-                IsHitTestVisible="False">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="SizeText" Foreground="White" FontFamily="Consolas" FontSize="12"/>
-            </StackPanel>
-        </Border>
 
         <!-- Help text -->
         <Border Background="#AA000000" CornerRadius="4" Padding="12,8"
@@ -45,7 +30,7 @@
             <TextBlock Foreground="White" FontSize="12" TextAlignment="Center">
                 <Run Text="드래그하여 영역을 선택하세요"/>
                 <LineBreak/>
-                <Run Text="ESC 취소 | Enter 확인"/>
+                <Run Text="Esc 편집기로 열기 | Enter 영역 확인"/>
             </TextBlock>
         </Border>
 
@@ -56,11 +41,20 @@
                 Visibility="Collapsed"
                 HorizontalAlignment="Left" VerticalAlignment="Top"
                 IsHitTestVisible="False">
-            <Grid>
-                <Image x:Name="MagnifierImage" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                <Line X1="60" Y1="0" X2="60" Y2="120" Stroke="#80FFFFFF" StrokeThickness="1"/>
-                <Line X1="0" Y1="60" X2="120" Y2="60" Stroke="#80FFFFFF" StrokeThickness="1"/>
+            <Grid Background="Black" UseLayoutRounding="True" SnapsToDevicePixels="True">
+                <Image x:Name="MagnifierImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                <Border Width="{Binding Width, ElementName=CenterMarker}" HorizontalAlignment="Center" Background="#80808080"/>
+                <Border Height="{Binding Height, ElementName=CenterMarker}" VerticalAlignment="Center" Background="#80808080"/>
+                <Rectangle x:Name="CenterMarker" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Width="5" Height="5" Fill="Red"/>
             </Grid>
         </Border>
+        <Canvas IsHitTestVisible="False">
+            <Border x:Name="InfoPanel" Background="#101820" BorderBrush="#FFF275"
+                    BorderThickness="1" CornerRadius="5" Padding="10,5">
+                <TextBlock x:Name="SizeText" Foreground="#FFF275" FontFamily="Consolas"
+                           FontSize="16" FontWeight="Bold"/>
+            </Border>
+        </Canvas>
     </Grid>
 </Window>
