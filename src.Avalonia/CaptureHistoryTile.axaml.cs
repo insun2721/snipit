@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 
 namespace SnipIt.Desktop;
@@ -60,6 +61,8 @@ internal sealed partial class CaptureHistoryTile : UserControl
         })
         {
             var item = new MenuItem { Header = UiLanguage.Get(label) };
+            if (action == HistoryImageAction.Open)
+                item.InputGesture = new KeyGesture(Key.Enter);
             item.Click += (_, _) =>
             {
                 if (target is { } entry)
@@ -68,7 +71,7 @@ internal sealed partial class CaptureHistoryTile : UserControl
             menu.Items.Add(item);
         }
 
-        var delete = new MenuItem { Header = UiLanguage.Get("Delete from history") };
+        var delete = new MenuItem { Header = UiLanguage.Get("Delete from history"), InputGesture = new KeyGesture(Key.Delete) };
         delete.Click += (_, _) =>
         {
             if (target is { } entry)
@@ -82,6 +85,8 @@ internal sealed partial class CaptureHistoryTile : UserControl
     internal void UpdateSelection()
     {
         var marked = DataContext is CaptureHistory.Entry entry && Panel?.IsMarked(entry) == true;
+        // The thumbnail alone does not say when it was taken.
+        ToolTip.SetTip(this, DataContext is CaptureHistory.Entry capture ? UiLanguage.Format("Captured {0}", capture) : null);
         SelectCaptureButton.IsChecked = marked;
         Classes.Set("marked", marked);
     }

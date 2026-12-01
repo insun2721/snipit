@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
@@ -10,6 +11,8 @@ internal enum HistoryImageAction { Open, Copy, Pin, Save, RecognizeText }
 
 internal sealed partial class CaptureHistoryPanel : UserControl
 {
+    private static readonly IBrush Danger = Brush.Parse("#B52E40");
+    private readonly Avalonia.Threading.DispatcherTimer confirmTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private bool confirmingClear;
     private readonly HashSet<string> markedPaths = new(StringComparer.Ordinal);
 
@@ -32,11 +35,17 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         };
         Entries.KeyDown += (_, args) =>
         {
-            if (args.Key != Key.Enter || args.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+            if (args.Key is not (Key.Enter or Key.Delete) || args.KeyModifiers != KeyModifiers.None ||
+                args.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
                 return;
-            OpenSelected();
+            if (args.Key == Key.Enter)
+                OpenSelected();
+            else if (Entries.SelectedItem is CaptureHistory.Entry entry)
+                DeleteSelected(entry);
             args.Handled = true;
         };
+        confirmTimer.Tick += (_, _) => SetConfirmingClear(false);
+        DetachedFromVisualTree += (_, _) => confirmTimer.Stop();
         DeleteEntryButton.Click += (_, _) => EditHistory(() =>
         {
             foreach (var entry in Entries.Items.OfType<CaptureHistory.Entry>().Where(IsMarked).ToArray())
@@ -57,8 +66,7 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         {
             if (!confirmingClear)
             {
-                confirmingClear = true;
-                ClearHistoryButton.Content = UiLanguage.Get("Confirm delete all");
+                SetConfirmingClear(true);
                 return;
             }
             EditHistory(() =>
@@ -82,8 +90,7 @@ internal sealed partial class CaptureHistoryPanel : UserControl
             Entries.SelectedItem = captures.FirstOrDefault(entry => entry.Path == path) ?? captures.FirstOrDefault();
             EmptyText.IsVisible = captures.Length == 0;
             ClearHistoryButton.IsVisible = captures.Length > 0;
-            confirmingClear = false;
-            ClearHistoryButton.Content = UiLanguage.Get("Delete all");
+            SetConfirmingClear(false);
             UpdateActions();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -95,8 +102,11 @@ internal sealed partial class CaptureHistoryPanel : UserControl
     internal void RefreshLanguage()
     {
         foreach (var tile in Entries.GetVisualDescendants().OfType<CaptureHistoryTile>())
+        {
             UiLanguage.Apply(tile);
-        ClearHistoryButton.Content = UiLanguage.Get(confirmingClear ? "Confirm delete all" : "Delete all");
+            tile.UpdateSelection();
+        }
+        SetConfirmingClear(confirmingClear);
         UpdateActions();
     }
 
@@ -139,6 +149,39 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         }
     }
 
+    // The first press only arms the button; it shows how many captures would go and disarms by itself.
+    private void SetConfirmingClear(bool confirming)
+    {
+        confirmTimer.Stop();
+        confirmingClear = confirming;
+        ClearHistoryButton.Content = confirming
+            ? UiLanguage.Format("Confirm delete all ({0})", Entries.ItemCount) : UiLanguage.Get("Delete all");
+        if (confirming)
+        {
+            ClearHistoryButton.Foreground = Danger;
+            ClearHistoryButton.FontWeight = FontWeight.SemiBold;
+            confirmTimer.Start();
+        }
+        else
+        {
+            ClearHistoryButton.ClearValue(ForegroundProperty);
+            ClearHistoryButton.ClearValue(FontWeightProperty);
+        }
+    }
+
+    // Keeps the keyboard on the list so several captures can be removed with repeated Delete presses.
+    private void DeleteSelected(CaptureHistory.Entry entry)
+    {
+        var index = Entries.SelectedIndex;
+        DeleteCapture(entry);
+        if (Entries.ItemCount == 0)
+            return;
+        Entries.SelectedIndex = Math.Clamp(index, 0, Entries.ItemCount - 1);
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () => (Entries.ContainerFromIndex(Entries.SelectedIndex) as Control)?.Focus(NavigationMethod.Directional),
+            Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private void OpenSelected()
     {
         if (Entries.SelectedItem is CaptureHistory.Entry entry)
@@ -148,6 +191,7 @@ internal sealed partial class CaptureHistoryPanel : UserControl
     private void UpdateActions()
     {
         DeleteEntryButton.IsEnabled = markedPaths.Count > 0;
+        DeleteEntryButton.IsVisible = Entries.ItemCount > 0;
         var label = UiLanguage.Get("Delete selected");
         DeleteEntryButton.Content = markedPaths.Count > 0 ? $"{label} ({markedPaths.Count})" : label;
         ToggleSelectionButton.IsVisible = Entries.ItemCount > 0;
