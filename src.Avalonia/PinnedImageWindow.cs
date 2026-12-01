@@ -36,6 +36,7 @@ internal sealed class PinnedImageWindow : Window
     private readonly Grid resizeHandles;
     private readonly CancellationTokenSource closing = new();
     private readonly Func<TopLevel, Task> copy;
+    private readonly Func<TopLevel, Task> save;
     private double scale;
     private IPointer? dragPointer;
     private IPointer? toolPointer;
@@ -49,6 +50,7 @@ internal sealed class PinnedImageWindow : Window
         Action edit, Func<TopLevel, Task> save)
     {
         this.copy = copy;
+        this.save = save;
         initialScreen = screen;
         using var stream = new MemoryStream(bytes, writable: false);
         bitmap = new Bitmap(stream);
@@ -76,20 +78,32 @@ internal sealed class PinnedImageWindow : Window
         var moveLabel = UiLanguage.Get("Drag to move");
         AutomationProperties.SetName(grip, moveLabel);
         ToolTip.SetTip(grip, moveLabel);
-        var smaller = ToolButton("−", "Zoom out", () => ResizeImage(scale / 1.2));
-        zoom = ToolButton("100%", "Actual size (100%)", () => ResizeImage(1));
-        var larger = ToolButton("+", "Zoom in", () => ResizeImage(scale * 1.2));
-        var copyButton = ToolButton(UiLanguage.Get("Copy"), "Copy", () => _ = CopyAsync());
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var commandLabel = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
+        var smaller = ToolButton("−", "Zoom out", () => ResizeImage(scale / 1.2), "−");
+        zoom = ToolButton("100%", "Actual size (100%)", () => ResizeImage(1), commandLabel + "1");
+        var larger = ToolButton("+", "Zoom in", () => ResizeImage(scale * 1.2), "+");
+        var copyButton = ToolButton(UiLanguage.Get("Copy"), "Copy", () => _ = CopyAsync(), commandLabel + "C");
         var more = ToolButton("⋯", "More actions");
-        var close = ToolButton("×", "Close pinned image", Close);
+        var close = ToolButton("×", "Close pinned image", Close, "Esc");
 
+        // The toolbar's menu and the image's right-click menu offer the same actions as the editor and history.
         var options = new MenuFlyout();
-        void Add(string label, Func<Task> action)
+        var context = new ContextMenu();
+        void Add(string label, Func<Task> action, KeyGesture? gesture = null, bool contextOnly = false)
         {
-            var item = new MenuItem { Header = UiLanguage.Get(label) };
-            item.Click += async (_, _) => await PerformAsync(action);
-            options.Items.Add(item);
+            foreach (var items in contextOnly ? [context.Items] : new[] { options.Items, context.Items })
+            {
+                var item = new MenuItem { Header = UiLanguage.Get(label), InputGesture = gesture };
+                item.Click += async (_, _) => await PerformAsync(action);
+                items.Add(item);
+            }
         }
+        Add("Copy", async () =>
+        {
+            await copy(this);
+            ShowStatus("Copied");
+        }, new KeyGesture(Key.C, command), contextOnly: true);
         Add("Open in editor", () => { edit(); return Task.CompletedTask; });
         Add("Copy text (OCR)", async () =>
         {
@@ -105,7 +119,13 @@ internal sealed class PinnedImageWindow : Window
             await clipboard.FlushAsync();
             ShowStatus("Copied");
         });
-        Add("Save", () => save(this));
+        Add("Save as…", () => save(this), new KeyGesture(Key.S, command));
+        context.Items.Add(new Separator());
+        Add("Actual size (100%)", () => { ResizeImage(1); return Task.CompletedTask; },
+            new KeyGesture(Key.D1, command), contextOnly: true);
+        Add("Reset opacity (100%)", () => { opacity!.Value = 100; return Task.CompletedTask; }, contextOnly: true);
+        context.Items.Add(new Separator());
+        Add("Close pinned image", () => { Close(); return Task.CompletedTask; }, new KeyGesture(Key.Escape), contextOnly: true);
         more.Flyout = options;
 
         var opacityLabel = UiLanguage.Get("Image opacity");
@@ -156,8 +176,11 @@ internal sealed class PinnedImageWindow : Window
             IsVisible = false };
         statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         statusTimer.Tick += (_, _) => ShowStatus("");
+        // A hairline keeps a pinned image apart from a window of the same colour underneath it.
+        var outline = new Border { BorderBrush = new SolidColorBrush(Color.FromArgb(96, 25, 31, 40)),
+            BorderThickness = new Thickness(1), IsHitTestVisible = false };
         var body = new Grid { Background = Brushes.Transparent, Cursor = hand, Focusable = true,
-            Children = { image, message } };
+            Children = { image, outline, message }, ContextMenu = context };
         AttachDrag(body);
         body.PointerWheelChanged += (_, args) =>
         {
@@ -199,6 +222,12 @@ internal sealed class PinnedImageWindow : Window
             menuOpen = false;
             hoverTimer.Start();
         };
+        context.Opened += (_, _) => menuOpen = true;
+        context.Closed += (_, _) =>
+        {
+            menuOpen = false;
+            hoverTimer.Start();
+        };
         ResizeImage(Math.Min(1, Math.Min(490d / bitmap.PixelSize.Width, 320d / bitmap.PixelSize.Height)));
         if (screen is not null)
         {
@@ -209,13 +238,13 @@ internal sealed class PinnedImageWindow : Window
         }
     }
 
-    private static Button ToolButton(string content, string label, Action? click = null)
+    private static Button ToolButton(string content, string label, Action? click = null, string? shortcut = null)
     {
         var button = new Button { Content = content, MinWidth = 30, Height = 30, Padding = new Thickness(6, 3),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Background = Brush.Parse("#F2F6FB"), CornerRadius = new CornerRadius(5) };
         AutomationProperties.SetName(button, UiLanguage.Get(label));
-        ToolTip.SetTip(button, UiLanguage.Get(label));
+        ToolTip.SetTip(button, shortcut is null ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})");
         if (click is not null)
             button.Click += (_, _) => click();
         return button;
@@ -386,17 +415,28 @@ internal sealed class PinnedImageWindow : Window
             case Key.C when args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
                 await CopyAsync();
                 break;
+            case Key.S when args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                await PerformAsync(() => save(this));
+                break;
+            case Key.D1 or Key.NumPad1 or Key.D0 or Key.NumPad0 when args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                ResizeImage(1);
+                ShowKeyFeedback("Size {0}%", scale * 100);
+                break;
             case Key.Up when args.KeyModifiers == KeyModifiers.None:
                 AdjustOpacity(OpacityStep);
+                ShowKeyFeedback("Opacity {0}%", opacity.Value);
                 break;
             case Key.Down when args.KeyModifiers == KeyModifiers.None:
                 AdjustOpacity(-OpacityStep);
+                ShowKeyFeedback("Opacity {0}%", opacity.Value);
                 break;
             case Key.Add or Key.OemPlus:
                 ResizeImage(scale * 1.2);
+                ShowKeyFeedback("Size {0}%", scale * 100);
                 break;
             case Key.Subtract or Key.OemMinus:
                 ResizeImage(scale / 1.2);
+                ShowKeyFeedback("Size {0}%", scale * 100);
                 break;
             default:
                 return;
@@ -433,6 +473,13 @@ internal sealed class PinnedImageWindow : Window
             if (IsVisible)
                 ShowStatus(exception.Message);
         }
+    }
+
+    // The toolbar that shows these values only appears on hover, so keyboard changes report them on the image.
+    private void ShowKeyFeedback(string format, double value)
+    {
+        if (!toolsPopup.IsOpen)
+            ShowStatus(UiLanguage.Format(format, Math.Max(1, (int)Math.Round(value))));
     }
 
     private void ShowStatus(string text)
