@@ -4,7 +4,7 @@
 
 # SnipIt
 
-SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요한 부분만 잘라 바로 공유할 수 있는 데스크톱 앱입니다. Windows 배포본과 macOS Apple Silicon·Linux x64 미리보기를 제공합니다.
+SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요한 부분만 잘라 바로 공유할 수 있는 데스크톱 앱입니다. Windows 배포본과 macOS Intel·Apple Silicon 및 Linux x64 미리보기를 제공합니다.
 
 ![SnipIt v2.7.1 편집기에서 이미지 자르기와 캡처 기록을 보는 화면](docs/assets/snipit-editor.png)
 
@@ -15,10 +15,11 @@ SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요
 | 운영체제 | 배포본 | 실행 방법 |
 | --- | --- | --- |
 | Windows x64 | [포터블 실행 파일](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia.exe) | 내려받은 실행 파일을 바로 실행합니다. .NET 설치가 필요하지 않습니다. |
+| macOS Intel | [앱 번들 미리보기](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-macos-x64.tar.gz) | 압축을 풀고 `SnipIt.app`을 실행합니다. 화면 기록 권한이 필요하며, 미리보기는 서명되지 않았습니다. |
 | macOS Apple Silicon | [앱 번들 미리보기](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia-macos-arm64.tar.gz) | 압축을 풀고 `SnipIt.app`을 실행합니다. 화면 기록 권한이 필요하며, 미리보기는 서명되지 않았습니다. |
 | Linux x64 | [포터블 미리보기](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia-linux-x64.tar.gz) | 압축을 풀고 SnipIt 실행 파일을 실행합니다. 캡처에는 데스크톱의 XDG Screenshot 포털이 필요합니다. |
 
-Linux 미리보기는 WSL에서 모의 캡처를 확인했습니다. 일반 Linux 데스크톱과 Apple Silicon 실기기에서는 추가 검증이 필요합니다. [다운로드 체크섬](https://github.com/insun2721/snipit/releases/latest/download/SHA256SUMS.txt)
+Linux 미리보기는 WSL에서 모의 캡처를 확인했습니다. 일반 Linux 데스크톱과 macOS 실기기에서는 추가 검증이 필요합니다. [다운로드 체크섬](https://github.com/insun2721/snipit/releases/latest/download/SHA256SUMS.txt)
 
 ## 캡처하고 편집하기
 

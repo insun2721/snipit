@@ -10,7 +10,8 @@
 | 플랫폼 | 파일 유형 |
 | --- | --- |
 | Windows x64 | 포터블 단일 실행 파일 |
+| macOS Intel (x64) | 압축된 미서명 앱 번들 미리보기 |
 | macOS Apple Silicon | 압축된 미서명 앱 번들 미리보기 |
 | Linux x64 | 압축된 포터블 미리보기 |
 
-`SHA256SUMS.txt`에서 각 다운로드의 SHA-256을 확인할 수 있습니다. Linux 캡처에는 데스크톱의 XDG Screenshot 포털이 필요합니다. Linux 미리보기는 WSL에서 모의 캡처를 확인했으며, 일반 Linux 데스크톱과 Apple Silicon 실기기는 추가 검증이 필요합니다.
+`SHA256SUMS.txt`에서 각 다운로드의 SHA-256을 확인할 수 있습니다. Linux 캡처에는 데스크톱의 XDG Screenshot 포털이 필요합니다. Linux 미리보기는 WSL에서 모의 캡처를 확인했으며, 일반 Linux 데스크톱과 macOS 실기기는 추가 검증이 필요합니다.
