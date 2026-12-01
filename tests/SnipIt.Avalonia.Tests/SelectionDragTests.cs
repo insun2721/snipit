@@ -17,7 +17,7 @@ internal static class SelectionDragTests
     {
         RasterModeMovesTheShape();
         RasterModeMovesText();
-        RasterModeMovesMosaic();
+        RasterModeMovesEffects();
         EscapeCancelsTheMove();
         EscapeCancelsTheMoveInRasterMode();
         OutsideClicksDeselect();
@@ -130,29 +130,38 @@ internal static class SelectionDragTests
         }
     }
 
-    private static void RasterModeMovesMosaic()
+    // An effect keeps hiding its original place for the whole drag; only the target is marked by a tint.
+    private static void RasterModeMovesEffects()
     {
-        using var test = new Harness(Checkerboard());
-        test.Document.Add(Annotation.Create(EditorTool.Mosaic, [new DrawingPointF(20, 20), new DrawingPointF(80, 60)], Colors.Red, 4, false)!);
-        using (var before = Frame(test))
-            Check.That(At(before, test, 30, 30) == At(before, test, 31, 30), "Raster move mosaic: setup — the area is pixelated");
-
-        test.Window.MouseDown(test.View(50, 40), MouseButton.Left);
-        test.Window.MouseMove(test.View(80, 70));
-        test.Window.MouseMove(test.View(110, 100));
-        using (var dragging = Frame(test))
+        foreach (var tool in new[] { EditorTool.Mosaic, EditorTool.Blur })
         {
-            Check.That(At(dragging, test, 30, 30) != At(dragging, test, 31, 30) && At(dragging, test, 40, 50) != At(dragging, test, 41, 50),
-                "Raster move mosaic: while dragging, the old place shows the source pixels again");
-            var marked = At(dragging, test, 100, 100);
-            Check.That(marked.Red is > 4 and < 250 && marked.Blue is > 4 and < 250, "Raster move mosaic: while dragging, the new area is marked with a tint");
-        }
+            using var test = new Harness(Checkerboard());
+            test.Document.Add(Annotation.Create(tool, [new DrawingPointF(20, 20), new DrawingPointF(80, 60)], Colors.Red, 4, false)!);
+            bool Hidden(SKBitmap frame, int x, int y) => tool == EditorTool.Mosaic
+                ? At(frame, test, x, y) == At(frame, test, x + 1, y)
+                : At(frame, test, x, y).Red is > 60 and < 200;
+            bool Source(SKBitmap frame, int x, int y) => At(frame, test, x, y).Red is < 5 or > 250;
+            using (var before = Frame(test))
+                Check.That(Hidden(before, 30, 30) && Hidden(before, 40, 50) && !Source(before, 30, 30), $"Raster move {tool}: setup — the area is covered");
 
-        test.Window.MouseUp(test.View(110, 100), MouseButton.Left);
-        using (var after = Frame(test))
-        {
-            Check.That(At(after, test, 30, 30) != At(after, test, 31, 30), "Raster move mosaic: after release the old place stays unpixelated");
-            Check.That(At(after, test, 100, 100) == At(after, test, 101, 100), "Raster move mosaic: after release the new area is pixelated");
+            test.Window.MouseDown(test.View(50, 40), MouseButton.Left);
+            test.Window.MouseMove(test.View(80, 70));
+            test.Window.MouseMove(test.View(110, 100));
+            using (var dragging = Frame(test))
+            {
+                Check.That(Hidden(dragging, 30, 30) && Hidden(dragging, 40, 50) && Hidden(dragging, 70, 55) && !Source(dragging, 30, 30),
+                    $"Raster move {tool}: while dragging, the original place stays covered (no source pixels exposed)");
+                var marked = At(dragging, test, 100, 100);
+                Check.That(marked.Red is > 4 and < 250 && marked.Blue is > 4 and < 250, $"Raster move {tool}: while dragging, the new area is marked with a tint");
+            }
+            Check.That(test.HistoryEvents == 0, $"Raster move {tool}: nothing is recorded while dragging");
+
+            test.Window.MouseUp(test.View(110, 100), MouseButton.Left);
+            using (var after = Frame(test))
+            {
+                Check.That(!Hidden(after, 30, 30) && Source(after, 30, 30), $"Raster move {tool}: after release the old place shows the source again");
+                Check.That(Hidden(after, 100, 100) && !Source(after, 100, 100), $"Raster move {tool}: after release the new area is covered");
+            }
         }
     }
 

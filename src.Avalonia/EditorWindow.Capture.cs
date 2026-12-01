@@ -128,56 +128,14 @@ internal sealed partial class EditorWindow
         }
     }
 
-    private void ShowCaptureToast()
-    {
-        captureToast?.Close();
-        var screen = Screens.Primary;
-        if (screen is null)
-            return;
-
-        var open = new Button { Content = "Edit" };
-        var save = new Button { Content = "Save" };
-        var toast = new Window
-        {
-            Title = "SnipIt capture copied", Classes = { "themed" }, Width = 375, Height = 63,
-            WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, ShowActivated = false,
-            Topmost = true, WindowStartupLocation = WindowStartupLocation.Manual,
-            Position = new PixelPoint(screen.WorkingArea.Right - (int)(391 * screen.Scaling),
-                screen.WorkingArea.Bottom - (int)(79 * screen.Scaling)),
-            Content = new Border { Classes = { "toast" }, Padding = new Thickness(12),
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                    Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"),
-                        VerticalAlignment = VerticalAlignment.Center }, open, save } } }
-        };
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        timer.Tick += (_, _) => toast.Close();
-        open.Click += (_, _) => { toast.Close(); OpenLastSilentCapture(); };
-        save.Click += async (_, _) =>
-        {
-            toast.Close();
-            if (lastSilentCapture is not { } bytes)
-                return;
-            if (!preferences.SilentSaveToFolder)
-                ShowEditor();
-            await RunAsync(() => SaveImageAsync(bytes, preferences.SilentSaveToFolder));
-        };
-        toast.Closed += (_, _) =>
-        {
-            timer.Stop();
-            if (captureToast == toast) captureToast = null;
-        };
-        captureToast = toast;
-        UiLanguage.Apply(toast);
-        toast.Show();
-        timer.Start();
-    }
-
     // A waiting automatic copy must not land after the capture and overwrite what it puts on the clipboard.
     // If no capture results, the edit that was waiting is copied after all.
     private async Task CaptureAsync(CaptureMode mode, bool editOnEscape)
     {
         var resumeAutoCopy = autoCopy.IsPending;
         autoCopy.Cancel();
+        // The card must not end up in the screenshot; it comes back if nothing is captured.
+        var hidCard = HideCardForCapture();
         var captured = false;
         try
         {
@@ -185,6 +143,9 @@ internal sealed partial class EditorWindow
         }
         finally
         {
+            cardHiddenForCapture = false;
+            if (!captured)
+                RestoreCardAfterCapture(hidCard);
             if (resumeAutoCopy && !captured)
                 autoCopy.Notify();
         }
@@ -196,21 +157,22 @@ internal sealed partial class EditorWindow
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
         {
             ShowEditor();
-            SetStatus("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
+            ShowError("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
             return false;
         }
 
-        var (bytes, forceEditor) = CaptureSource is { } source
-            ? (await source(mode), false)
+        var (bytes, forceEditor, origin) = CaptureSource is { } source
+            ? (await source(mode), false, (PixelPoint?)null)
             : OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
             : (OperatingSystem.IsMacOS()
                 ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
-                : await PlatformCapture.CaptureAsync(cancellationToken), false);
+                : await PlatformCapture.CaptureAsync(cancellationToken), false, (PixelPoint?)null);
 
         if (bytes is null)
         {
-            SetStatus("Capture cancelled.");
+            if (IsVisible && WindowState != WindowState.Minimized)
+                ShowInfo("Capture cancelled.");
             return false;
         }
 
@@ -221,29 +183,13 @@ internal sealed partial class EditorWindow
         if (preferences.CaptureHistory)
         {
             try { saved = CaptureHistory.Add(bytes); }
-            catch (IOException exception) { SetStatus(exception.Message); }
-            catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                ErrorLog.Write("history add", exception);
+                ShowError("Could not add the capture to the history.");
+            }
         }
-        if (SilentCapture && !forceEditor)
-        {
-            lastSilentCapture = bytes;
-            lastSilentHistory = saved;
-            await CopyImageAsync(bytes);
-            ShowCaptureToast();
-            if (IsVisible)
-                RefreshRecents();
-            return true;
-        }
-        ShowImage(bytes);
-        HistoryEntry = saved;
-        ShowEditor();
-        RefreshRecents();
-        if (preferences.CopyOnCapture)
-        {
-            await CopyImageAsync(bytes);
-            SetClipboardStatus(ClipboardState.UpToDate);
-            SetStatus("Capture copied to clipboard.");
-        }
+        await FinishCaptureAsync(bytes, saved, forceEditor, origin);
         return true;
     }
 
@@ -251,14 +197,12 @@ internal sealed partial class EditorWindow
         Func<CancellationToken, Task<byte[]?>> capture, CancellationToken cancellationToken)
     {
         var restoreEditor = IsVisible;
-        var visibleToast = captureToast?.IsVisible == true;
-        captureToast?.Close();
         if (restoreEditor)
             Hide();
 
         try
         {
-            if (restoreEditor || visibleToast)
+            if (restoreEditor || cardHiddenForCapture)
                 await Task.Delay(180, cancellationToken);
             return await capture(cancellationToken);
         }
@@ -270,7 +214,7 @@ internal sealed partial class EditorWindow
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, CancellationToken cancellationToken)
+    private async Task<(byte[]? Bytes, bool ForceEditor, PixelPoint? Origin)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, CancellationToken cancellationToken)
     {
         var previousState = WindowState;
         var target = mode == CaptureMode.Window
@@ -283,6 +227,8 @@ internal sealed partial class EditorWindow
         {
             if (shouldMinimize)
                 await Task.Delay(350, cancellationToken);
+            else if (cardHiddenForCapture)
+                await Task.Delay(120, cancellationToken);
             var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken, preferences.IncludeCursor && mode != CaptureMode.Scrolling);
             var selection = mode is CaptureMode.Region or CaptureMode.Scrolling
                 ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region, cancellationToken, preferences)
@@ -290,11 +236,12 @@ internal sealed partial class EditorWindow
             if (mode == CaptureMode.Scrolling && selection.Bounds is { } scrollingArea)
             {
                 var first = await Task.Run(() => snapshot.Crop(scrollingArea), cancellationToken);
-                return (await ScrollingCaptureWindow.CaptureAsync(scrollingArea, first, cancellationToken), true);
+                return (await ScrollingCaptureWindow.CaptureAsync(scrollingArea, first, cancellationToken), false,
+                    new PixelPoint(scrollingArea.X, scrollingArea.Y));
             }
             return selection.Bounds is { } region
-                ? (await Task.Run(() => snapshot.Crop(region), cancellationToken), selection.OpenEditor)
-                : (null, false);
+                ? (await Task.Run(() => snapshot.Crop(region), cancellationToken), selection.OpenEditor, new PixelPoint(region.X, region.Y))
+                : (null, false, null);
         }
         finally
         {

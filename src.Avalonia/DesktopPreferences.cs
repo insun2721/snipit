@@ -11,8 +11,10 @@ internal sealed class DesktopPreferences
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnipIt.Avalonia");
     private static string FilePath => Path.Combine(Storage, "settings.json");
 
+    // Legacy flag from before AfterCapture; only read to migrate an old settings file.
     public bool SilentCapture { get; set; }
-    public bool SilentSaveToFolder { get; set; }
+    public AfterCaptureAction AfterCapture { get; set; } = AfterCaptureAction.QuickCard;
+    public string FileNameTemplate { get; set; } = SnipIt.Desktop.FileNameTemplate.Default;
     public bool CaptureHistory { get; set; } = true;
     public bool IncludeCursor { get; set; }
     public bool CopyOnCapture { get; set; } = true;
@@ -109,7 +111,8 @@ internal sealed class DesktopPreferences
         var defaults = new DesktopPreferences();
         try
         {
-            if (File.Exists(FilePath) && JsonSerializer.Deserialize<DesktopPreferences>(File.ReadAllText(FilePath)) is { } saved)
+            var text = File.Exists(FilePath) ? File.ReadAllText(FilePath) : null;
+            if (text is not null && JsonSerializer.Deserialize<DesktopPreferences>(text) is { } saved)
             {
                 var chosen = new HashSet<EditorTool>();
                 if (saved.ToolKeys is not null)
@@ -124,6 +127,16 @@ internal sealed class DesktopPreferences
                     foreach (var (mode, key) in saved.CaptureKeys)
                         if (defaults.CaptureKeys.ContainsKey(mode)) defaults.CaptureKeys[mode] = key;
                 saved.Theme = AppTheme.Normalize(saved.Theme);
+                saved.FileNameTemplate = SnipIt.Desktop.FileNameTemplate.Normalize(saved.FileNameTemplate);
+                if (!HasProperty(text, nameof(AfterCapture)))
+                {
+                    // Silent capture used to copy every capture and show a small notice, which is what the quick card does.
+                    saved.AfterCapture = AfterCaptureAction.QuickCard;
+                    if (saved.SilentCapture)
+                        saved.CopyOnCapture = true;
+                }
+                else if (!Enum.IsDefined(saved.AfterCapture))
+                    saved.AfterCapture = AfterCaptureAction.QuickCard;
                 saved.ToolColors ??= [];
                 saved.ToolWidths ??= [];
                 if (!Enum.IsDefined(saved.LastCaptureMode) || saved.LastCaptureMode == CaptureMode.LastSilent)
@@ -137,6 +150,12 @@ internal sealed class DesktopPreferences
         catch (UnauthorizedAccessException) { }
         catch (JsonException) { }
         return defaults;
+    }
+
+    private static bool HasProperty(string json, string name)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(name, out _);
     }
 
     internal void Save()

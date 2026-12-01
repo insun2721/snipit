@@ -147,6 +147,8 @@ internal sealed class EditorSurface : Control
         InvalidateVisual();
     }
 
+    private static bool IsEffect(Annotation mark) => mark.Effect is EditorTool.Mosaic or EditorTool.Blur;
+
     private void CancelMove()
     {
         moving = null;
@@ -270,7 +272,7 @@ internal sealed class EditorSurface : Control
             {
                 var shown = moving is not null ? AnnotationGeometry.Translate(active, moveDelta.X, moveDelta.Y) : active;
                 // In raster mode the original is still baked into the raster until the base without it exists.
-                if (moving is not null && (!rasterized || movingBase is not null))
+                if (moving is not null && (!rasterized || movingBase is not null || IsEffect(moving)))
                     DrawMoving(context, shown, image, scale, source);
                 DrawSelection(context, shown, image, scale, source);
             }
@@ -481,7 +483,9 @@ internal sealed class EditorSurface : Control
         {
             var document = ToDocumentPoint(position, layout);
             moveDelta = (MathF.Round(document.X - moveAnchor.X), MathF.Round(document.Y - moveAnchor.Y));
-            if (movingBase is null && moveDelta != default && Document is { UseRasterPreview: true } target)
+            // A mosaic or blur keeps covering its original place while dragged: removing it from the raster would show
+            // the pixels it hides (a privacy risk when sharing the screen), so only other annotations get a base without them.
+            if (movingBase is null && moveDelta != default && !IsEffect(moving) && Document is { UseRasterPreview: true } target)
                 movingBase = target.CreateRasterPreviewWithout(moving);
             InvalidateVisual();
         }

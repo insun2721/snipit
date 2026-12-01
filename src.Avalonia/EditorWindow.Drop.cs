@@ -30,7 +30,7 @@ internal sealed partial class EditorWindow
                 return;
             if (DroppedImagePath(e) is not { } path)
             {
-                SetStatus("Drop a PNG, JPG, BMP or GIF image.");
+                ShowInfo("Drop a PNG, JPG, BMP or GIF image.");
                 return;
             }
             _ = RunAsync(() => OpenFileAsync(path));

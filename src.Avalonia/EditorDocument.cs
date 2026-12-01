@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using SkiaSharp;
 using DrawingRectangle = System.Drawing.Rectangle;
 
@@ -28,12 +30,7 @@ internal sealed class EditorDocument : IDisposable
     {
         get
         {
-            if (editedPreview is null)
-            {
-                using var stream = new MemoryStream(Export(new DrawingRectangle(0, 0, pixels.Width, pixels.Height)));
-                editedPreview = new Bitmap(stream);
-            }
-            return editedPreview;
+            return editedPreview ??= RenderToBitmap(skipped: null);
         }
     }
 
@@ -59,13 +56,60 @@ internal sealed class EditorDocument : IDisposable
         var pixels = decoded ?? throw new InvalidDataException("Could not open this image.");
         try
         {
-            using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
-            using var stream = encoded.AsStream();
-            return new EditorDocument(pixels, new Bitmap(stream));
+            return new EditorDocument(pixels, CopyToBitmap(pixels));
         }
         catch
         {
             pixels.Dispose();
+            throw;
+        }
+    }
+
+    private static WriteableBitmap NewBitmap(int width, int height) =>
+        new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+
+    private static SKImageInfo InfoOf(ILockedFramebuffer framebuffer)
+    {
+        if (framebuffer.Format != PixelFormat.Bgra8888 || framebuffer.AlphaFormat != AlphaFormat.Premul)
+            throw new NotSupportedException("Unexpected bitmap pixel format.");
+        return new SKImageInfo(framebuffer.Size.Width, framebuffer.Size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+    }
+
+    // The preview bitmap is filled straight from the decoded pixels; no PNG round trip.
+    private static WriteableBitmap CopyToBitmap(SKBitmap source)
+    {
+        var target = NewBitmap(source.Width, source.Height);
+        try
+        {
+            using var framebuffer = target.Lock();
+            using var pixmap = source.PeekPixels();
+            if (pixmap is null || !pixmap.ReadPixels(InfoOf(framebuffer), framebuffer.Address, framebuffer.RowBytes))
+                throw new InvalidDataException("Could not open this image.");
+            return target;
+        }
+        catch
+        {
+            target.Dispose();
+            throw;
+        }
+    }
+
+    // Skia draws straight into the bitmap's memory, so the edited preview needs no intermediate copy or encoding.
+    private WriteableBitmap RenderToBitmap(Annotation? skipped)
+    {
+        var target = NewBitmap(pixels.Width, pixels.Height);
+        try
+        {
+            using var framebuffer = target.Lock();
+            using var wrapper = new SKBitmap();
+            if (!wrapper.InstallPixels(InfoOf(framebuffer), framebuffer.Address, framebuffer.RowBytes))
+                throw new InvalidOperationException("Could not render the preview.");
+            DrawInto(wrapper, new DrawingRectangle(0, 0, pixels.Width, pixels.Height), skipped);
+            return target;
+        }
+        catch
+        {
+            target.Dispose();
             throw;
         }
     }
@@ -159,13 +203,7 @@ internal sealed class EditorDocument : IDisposable
     }
 
     // Full-size raster of the document without one annotation; the caller owns and disposes the bitmap.
-    internal Bitmap CreateRasterPreviewWithout(Annotation skipped)
-    {
-        using var rendered = RenderPixels(new DrawingRectangle(0, 0, pixels.Width, pixels.Height), skipped);
-        using var encoded = rendered.Encode(SKEncodedImageFormat.Png, 100);
-        using var stream = encoded.AsStream();
-        return new Bitmap(stream);
-    }
+    internal Bitmap CreateRasterPreviewWithout(Annotation skipped) => RenderToBitmap(skipped);
 
     private SKBitmap RenderPixels(DrawingRectangle region, Annotation? skipped = null)
     {

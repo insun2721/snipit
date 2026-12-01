@@ -11,7 +11,11 @@ internal sealed partial class EditorWindow
         Strip.OpenRequested += async entry => await OpenFromRecentsAsync(entry);
         Strip.SetModifierName(platform.MacOS ? "⌘" : "Ctrl");
         Strip.ToggleRequested += () => SetFilmstripExpanded(!Strip.IsExpanded);
-        Strip.Failed += message => SetStatus(message);
+        Strip.Failed += (failure, detail) =>
+        {
+            ErrorLog.Write("filmstrip " + failure, detail);
+            ShowError(failure == FilmstripFailure.Delete ? ErrorText.DeletingCaptures() : ErrorText.ShowingCapture());
+        };
         Strip.Deleted += paths =>
         {
             if (HistoryEntry is { } current && paths.Contains(current.Path))
@@ -65,7 +69,8 @@ internal sealed partial class EditorWindow
         try { entries = CaptureHistory.List(); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            SetStatus(exception.Message);
+            ErrorLog.Write("history list", exception);
+            ShowError("Could not read the capture history.");
             return;
         }
         if (forStrip)

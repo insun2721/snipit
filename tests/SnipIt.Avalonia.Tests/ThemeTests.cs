@@ -20,7 +20,7 @@ internal static class ThemeTests
     [
         "Capture", "Chevron", "Open", "Crop", "Rectangle", "Arrow", "Pencil", "Undo", "Redo", "Copy", "Save",
         "Select", "Line", "Ellipse", "Text", "Highlighter", "Mosaic", "Blur", "Step", "Pin", "Share", "Settings",
-        "History", "Close", "Trash", "Check", "Folder", "Clipboard", "Desktop", "Window", "Scroll", "Gif", "Plus"
+        "History", "Close", "Trash", "Check", "Folder", "Clipboard", "Desktop", "Window", "Scroll", "Gif", "Plus", "Info", "Warning"
     ];
 
     internal static void Run()

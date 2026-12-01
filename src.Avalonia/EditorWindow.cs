@@ -22,9 +22,9 @@ internal sealed partial class EditorWindow : Window
     private bool historyDirty;
     private bool busy;
     private GifRecordingWindow? recording;
-    private Window? captureToast;
     internal bool IsBusy => busy;
-    internal bool SilentCapture => preferences.SilentCapture;
+    // Silent capture is the quick card or copy-only; the tray item toggles between that and opening the editor.
+    internal bool SilentCapture => preferences.AfterCapture != AfterCaptureAction.OpenEditor;
     internal bool StartInTray => preferences.StartInTray;
     internal event Action? SilentCaptureChanged;
     internal Action? ExitApplication { get; set; }
@@ -62,13 +62,17 @@ internal sealed partial class EditorWindow : Window
         InitializeHome();
         InitializeAutoCopy();
         InitializeDrop();
+        InitializeAfterCapture();
 
         var command = platform.MacOS ? KeyModifiers.Meta : KeyModifiers.Control;
         PasteItem.InputGesture = new KeyGesture(Key.V, command);
+        SaveAsItem.InputGesture = new KeyGesture(Key.S, command | KeyModifiers.Shift);
+        ToolTip.SetTip(SaveButton, $"{UiLanguage.Get("Save")} ({(platform.MacOS ? "⌘S" : "Ctrl+S")})");
         OpenImageItem.InputGesture = new KeyGesture(Key.O, command);
         CopyButton.Click += async (_, _) => await RunAsync(CopyAsync);
-        SaveButton.Click += async (_, _) => await RunAsync(SaveAsync);
-        SaveAsItem.Click += async (_, _) => await RunAsync(SaveAsync);
+        SaveButton.Click += async (_, _) => await RunAsync(SaveInstantAsync);
+        SaveAsItem.Click += async (_, _) => await RunAsync(SaveAsDialogAsync);
+        PinItem.Click += (_, _) => PinCurrent();
         OpenFolderItem.Click += async (_, _) => await RunAsync(OpenSaveFolderAsync);
         PasteItem.Click += async (_, _) => await RunAsync(PasteAsync);
         OcrItem.Click += async (_, _) => await RunAsync(RecognizeTextAsync);
@@ -119,6 +123,7 @@ internal sealed partial class EditorWindow : Window
                 _ = RegisterLinuxShortcutAsync();
             ApplyPreferences();
             RefreshRecents();
+            _ = Task.Run(() => DragExport.Cleanup(DateTime.Now));
             if (!string.IsNullOrWhiteSpace(initialPath))
                 await RunAsync(async () =>
                 {
@@ -130,6 +135,7 @@ internal sealed partial class EditorWindow : Window
         Closed += (_, _) =>
         {
             closing.Cancel();
+            CloseAfterCaptureWindows();
             autoCopy.Dispose();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
@@ -178,6 +184,12 @@ internal sealed partial class EditorWindow : Window
             ApplyCrop();
             e.Handled = true;
         }
+        else if (!busy && e.Key == Key.S && Surface.Document is not null &&
+            e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            await RunAsync(SaveAsDialogAsync);
+        }
         else if (!OperatingSystem.IsWindows() && e.Key == Key.C &&
             e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
         {
@@ -195,7 +207,7 @@ internal sealed partial class EditorWindow : Window
             {
                 Key.C when Surface.Document is not null => CopyAsync,
                 Key.V => PasteAsync,
-                Key.S when Surface.Document is not null => SaveAsync,
+                Key.S when Surface.Document is not null => SaveInstantAsync,
                 Key.O => OpenAsync,
                 _ => (Func<Task>?)null
             };
@@ -234,10 +246,18 @@ internal sealed partial class EditorWindow : Window
 
     internal void SetSilentCapture(bool enabled)
     {
+        if (enabled)
+            preferences.AfterCapture = silentChoice;
+        else
+        {
+            if (preferences.AfterCapture != AfterCaptureAction.OpenEditor)
+                silentChoice = preferences.AfterCapture;
+            preferences.AfterCapture = AfterCaptureAction.OpenEditor;
+        }
         preferences.SilentCapture = enabled;
         SavePreferences();
         SilentCaptureChanged?.Invoke();
-        SetStatus(enabled ? "Silent capture enabled." : "Silent capture disabled.");
+        ShowInfo(enabled ? "Silent capture enabled." : "Silent capture disabled.");
     }
 
     internal async Task PasteFromTrayAsync()
@@ -251,6 +271,7 @@ internal sealed partial class EditorWindow : Window
         if (lastSilentCapture is not { } data || busy)
             return;
         ShowImage(data);
+        documentOrigin = lastCaptureOrigin;
         HistoryEntry = lastSilentHistory;
         ShowEditor();
         RefreshRecents();
@@ -275,9 +296,12 @@ internal sealed partial class EditorWindow : Window
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                     {
                         preferences.RunAtLogin = oldLogin;
-                        SetStatus(exception.Message);
+                        ErrorLog.Write("sign-in setting", exception);
+                        ShowError("Could not change the Windows sign-in setting.");
                     }
                 }
+                if (preferences.AfterCapture != AfterCaptureAction.OpenEditor)
+                    silentChoice = preferences.AfterCapture;
                 SavePreferences();
                 ApplyPreferences();
                 SilentCaptureChanged?.Invoke();
@@ -302,8 +326,11 @@ internal sealed partial class EditorWindow : Window
             preferences.Save();
             return true;
         }
-        catch (IOException exception) { SetStatus(exception.Message); }
-        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorLog.Write("settings save", exception);
+            ShowError("Could not save the settings.");
+        }
         return false;
     }
 
@@ -337,8 +364,11 @@ internal sealed partial class EditorWindow : Window
             historyDirty = false;
             Strip.RefreshPreview(HistoryEntry);
         }
-        catch (IOException exception) { SetStatus(exception.Message); }
-        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorLog.Write("history update", exception);
+            ShowError("Could not update the capture in the history.");
+        }
     }
 
     private async Task RegisterLinuxShortcutAsync()
@@ -366,14 +396,13 @@ internal sealed partial class EditorWindow : Window
         LoadToolStyle(tool);
         Surface.SetTool(tool);
         UpdateToolOptions();
-        SetStatus("");
     }
 
     private void ApplyCrop()
     {
         Surface.ApplyCrop();
         UpdateToolOptions();
-        SetStatus("Crop applied.");
+        ShowSuccess("Crop applied.");
     }
 
     private bool StepHistory(bool redo)
@@ -381,7 +410,7 @@ internal sealed partial class EditorWindow : Window
         FinishInlineText(apply: true);
         if (!Surface.StepHistory(redo))
             return false;
-        SetStatus(redo ? "Edit reapplied." : "Edit undone.");
+        ShowSuccess(redo ? "Edit reapplied." : "Edit undone.");
         return true;
     }
 
@@ -409,18 +438,11 @@ internal sealed partial class EditorWindow : Window
         UpdateInlineTextPosition();
     }
 
-    private void SetStatus(string text)
-    {
-        StatusText.Text = UiLanguage.Get(text);
-        StatusText.IsVisible = text.Length != 0;
-        CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
-    }
-
     private void SetShortcutStatus(string text)
     {
         ShortcutStatus.Text = text;
         ShortcutStatus.IsVisible = text.Length != 0;
-        CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
+        CanvasStatus.IsVisible = ShortcutStatus.IsVisible;
     }
 
     internal void ShowImage(byte[] bytes)
@@ -430,6 +452,7 @@ internal sealed partial class EditorWindow : Window
         FinishInlineText(apply: true);
         SaveCurrentHistory();
         HistoryEntry = null;
+        documentOrigin = null;
         historyDirty = false;
         var old = Surface.Document;
         autoCopy.Cancel();
@@ -459,7 +482,6 @@ internal sealed partial class EditorWindow : Window
 
         FinishInlineText(apply: true);
         busy = true;
-        SetStatus("");
         UpdateButtons();
         try
         {
@@ -468,7 +490,7 @@ internal sealed partial class EditorWindow : Window
         catch (Exception exception)
         {
             if (!closing.IsCancellationRequested)
-                SetStatus(exception.Message);
+                ShowError("action", exception);
         }
         finally
         {
@@ -487,7 +509,7 @@ internal sealed partial class EditorWindow : Window
         Surface.IsEnabled = ZoomBar.IsEnabled = !busy;
         foreach (var button in toolButtons.Values)
             button.IsEnabled = canEdit;
-        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = SaveAsItem.IsEnabled = OcrItem.IsEnabled = canEdit;
+        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = SaveAsItem.IsEnabled = OcrItem.IsEnabled = PinItem.IsEnabled = canEdit;
         undoButton.IsEnabled = !busy && document?.CanUndo == true;
         redoButton.IsEnabled = !busy && document?.CanRedo == true;
     }

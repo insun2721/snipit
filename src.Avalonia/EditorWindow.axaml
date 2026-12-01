@@ -254,10 +254,11 @@
           <Button x:Name="ShareButton" Classes="action" AutomationProperties.Name="Share">
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem x:Name="SaveAsItem" Header="Save as…" />
+                <MenuItem x:Name="SaveAsItem" Header="Save as…" InputGesture="Ctrl+Shift+S" />
                 <MenuItem x:Name="OpenFolderItem" Header="Open save folder" />
                 <Separator />
                 <MenuItem x:Name="OcrItem" Header="Recognize text (OCR)" />
+                <MenuItem x:Name="PinItem" Header="Pin to screen" />
                 <Separator />
                 <MenuItem x:Name="PasteItem" Header="Paste image" InputGesture="Ctrl+V" />
                 <MenuItem x:Name="OpenImageItem" Header="Open image" InputGesture="Ctrl+O" />
@@ -336,7 +337,6 @@
                 HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="380" Padding="9,5"
                 Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="7">
           <StackPanel Spacing="3">
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap" IsVisible="False" />
             <TextBlock x:Name="ShortcutStatus" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
           </StackPanel>
         </Border>
@@ -357,6 +357,7 @@
         </Border>
 
         <local:HomeView x:Name="Home" Grid.RowSpan="3" />
+        <local:ToastHost x:Name="Toasts" Grid.Row="1" />
         <Border x:Name="DropOverlay" Grid.RowSpan="3" IsVisible="False" IsHitTestVisible="False" Margin="10"
                 BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="14" Opacity="0.94"
                 Background="{DynamicResource AccentWashBrush}">

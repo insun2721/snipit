@@ -8,11 +8,20 @@ using Avalonia.VisualTree;
 
 namespace SnipIt.Desktop;
 
+internal enum FilmstripFailure
+{
+    Delete,
+    Reveal
+}
+
 internal sealed class FilmstripTile : Border
 {
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
     private readonly MenuItem deleteItem = new();
     private readonly MenuItem revealItem = new();
+    // A plain click opens the capture when the button is released, so pressing and dragging it out does not open it.
+    private bool plainPress;
+    private Point pressedAt;
 
     internal CaptureHistory.Entry? Entry => DataContext as CaptureHistory.Entry;
 
@@ -54,12 +63,37 @@ internal sealed class FilmstripTile : Border
         DataContextChanged += (_, _) => UpdateState();
         PointerPressed += (_, e) =>
         {
+            plainPress = false;
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && Entry is { } entry && Owner is { } owner)
             {
-                owner.TilePressed(entry, e.KeyModifiers);
+                var plain = !e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Meta) &&
+                    !e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                if (plain)
+                {
+                    plainPress = true;
+                    pressedAt = e.GetPosition(this);
+                }
+                else
+                    owner.TilePressed(entry, e.KeyModifiers);
                 e.Handled = true;
             }
         };
+        PointerMoved += (_, e) =>
+        {
+            if (plainPress && DragExport.ExceedsThreshold(pressedAt, e.GetPosition(this)))
+                plainPress = false;
+        };
+        PointerReleased += (_, e) =>
+        {
+            var open = plainPress && !DragExport.ExceedsThreshold(pressedAt, e.GetPosition(this));
+            plainPress = false;
+            if (open && Entry is { } entry && Owner is { } owner)
+            {
+                owner.TilePressed(entry, KeyModifiers.None);
+                e.Handled = true;
+            }
+        };
+        PointerCaptureLost += (_, _) => plainPress = false;
     }
 
     internal void UpdateState()
@@ -87,7 +121,7 @@ internal sealed partial class Filmstrip : UserControl
     internal event Action<CaptureHistory.Entry>? OpenRequested;
     internal event Action? ToggleRequested;
     internal event Action<IReadOnlyList<string>>? Deleted;
-    internal event Action<string>? Failed;
+    internal event Action<FilmstripFailure, string>? Failed;
 
     internal string? OpenPath
     {
@@ -228,7 +262,7 @@ internal sealed partial class Filmstrip : UserControl
         try { FileReveal.Show(entry.Path); }
         catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Failed?.Invoke(exception.Message);
+            Failed?.Invoke(FilmstripFailure.Reveal, exception.Message);
         }
     }
 
@@ -253,7 +287,7 @@ internal sealed partial class Filmstrip : UserControl
         Selection.Clear();
         Deleted?.Invoke(deleted);
         if (error is not null)
-            Failed?.Invoke(error);
+            Failed?.Invoke(FilmstripFailure.Delete, error);
     }
 
     private void RefreshTiles()

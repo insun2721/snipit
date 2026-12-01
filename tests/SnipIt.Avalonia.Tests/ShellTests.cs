@@ -22,6 +22,9 @@ internal static class ShellTests
 {
     internal static string SettingsFile => Path.Combine(DesktopPreferences.Storage, "settings.json");
 
+    // Existing shell tests drive the editor after a capture; the quick card has its own tests.
+    internal const string ShellJson = """{"CheckUpdates":false,"AfterCapture":1}""";
+
     internal sealed class Shell : IDisposable
     {
         internal EditorWindow Window { get; }
@@ -31,7 +34,7 @@ internal static class ShellTests
         internal Shell(bool image = false, ShellPlatform? platform = null, string? json = null, Action? beforeOpen = null)
         {
             Directory.CreateDirectory(DesktopPreferences.Storage);
-            File.WriteAllText(SettingsFile, json ?? """{"CheckUpdates":false}""");
+            File.WriteAllText(SettingsFile, json ?? ShellJson);
             beforeOpen?.Invoke();
             Window = new EditorWindow(null, platform);
             Window.ClipboardWriter = bytes =>
@@ -257,8 +260,8 @@ internal static class ShellTests
             "Top bar: the capture button's tooltip names the mode it will use");
 
         var share = ((MenuFlyout)window.ShareButton.Flyout!).Items.OfType<MenuItem>().Select(item => item.Header as string).ToArray();
-        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Paste image", "Open image"]),
-            "Top bar: the share menu offers save as, open folder, OCR, paste and open");
+        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Pin to screen", "Paste image", "Open image"]),
+            "Top bar: the share menu offers save as, open folder, OCR, pin, paste and open");
         var all = window.GetVisualDescendants().OfType<Control>().ToArray();
         Check.That(!all.Any(control => AutomationProperties.GetName(control) == "More actions") &&
             !all.OfType<MenuItem>().Any(item => item.Header as string is "Capture history" or "Fit image to window" or "Settings"),

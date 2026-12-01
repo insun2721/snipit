@@ -11,6 +11,7 @@ internal static class TestRunner
     [
         ("EditorDocument", EditorDocumentTests.Run),
         ("EditHistory", EditHistoryTests.Run),
+        ("PreviewBitmap", PreviewBitmapTests.Run),
         ("Annotation", AnnotationTests.Run),
         ("StepMarker", StepMarkerTests.Run),
         ("HitTest", HitTestTests.Run),
@@ -24,6 +25,7 @@ internal static class TestRunner
         ("AutoCopy", AutoCopyTests.Run),
         ("Filmstrip", FilmstripTests.Run),
         ("Shell", ShellTests.Run),
+        ("CaptureFlow", CaptureFlowTests.Run),
         ("ShellScreenshots", ShellScreenshots.Run),
         ("HardcodedColors", HardcodedColorTests.Run),
     ];
@@ -40,6 +42,7 @@ internal static class TestRunner
                 .SetupWithoutStarting();
 
             Check.That(DesktopPreferences.Storage == Path.GetFullPath(dataDirectory), "Test data directory is isolated");
+            Check.That(DragExport.Folder.StartsWith(Path.GetFullPath(dataDirectory)), "Test drag folder is isolated (not the installed app's temp folder)");
 
             foreach (var (name, body) in suites)
             {

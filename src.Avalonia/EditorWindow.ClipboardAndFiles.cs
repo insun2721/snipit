@@ -13,11 +13,13 @@ internal sealed partial class EditorWindow
     {
         if (Surface.Document is not { } document)
             return;
-        SetStatus("Recognizing text…");
-        var text = await TextRecognition.ReadAsync(document.Export(Surface.ExportRegion), closing.Token);
+        var progress = Notify(ToastKind.Info, "Recognizing text…", keep: true);
+        string text;
+        try { text = await TextRecognition.ReadAsync(document.Export(Surface.ExportRegion), closing.Token); }
+        finally { progress.Dismiss(); }
         if (text.Length == 0)
         {
-            SetStatus("No text recognized.");
+            ShowInfo("No text recognized.");
             return;
         }
         var input = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Text = text };
@@ -37,7 +39,6 @@ internal sealed partial class EditorWindow
                 copy.Content = UiLanguage.Get("Copied");
             }
         };
-        SetStatus("");
         UiLanguage.Apply(dialog);
         await dialog.ShowDialog(this);
     }
@@ -65,30 +66,22 @@ internal sealed partial class EditorWindow
             ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : preferences.SaveDirectory;
         if (!Directory.Exists(directory))
         {
-            SetStatus("The save folder does not exist yet.");
+            ShowError("The save folder does not exist yet.");
             return;
         }
         if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)))
-            SetStatus("Could not open the save folder.");
+            ShowError("Could not open the save folder.");
     }
 
-    private Task SaveAsync() => SaveImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+    // Ctrl+S and the Save button: straight into the save folder under the file name pattern.
+    private Task SaveInstantAsync() => SaveEditorImageAsync(Surface.Document!.Export(Surface.ExportRegion));
 
-    private async Task SaveImageAsync(byte[] png, bool directly = false)
+    // Ctrl+Shift+S and "Save as…": the file dialog.
+    private Task SaveAsDialogAsync() => SaveWithDialogAsync(Surface.Document!.Export(Surface.ExportRegion));
+
+    private async Task SaveWithDialogAsync(byte[] png)
     {
-        var format = preferences.SaveFormat is "png" or "jpg" or "bmp" or "gif" ? preferences.SaveFormat : "png";
-        if (directly)
-        {
-            var directory = string.IsNullOrWhiteSpace(preferences.SaveDirectory)
-                ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : preferences.SaveDirectory;
-            Directory.CreateDirectory(directory);
-            var name = $"SnipIt-{DateTime.Now:yyyyMMdd-HHmmss-fff}.{format}";
-            var bytes = await Task.Run(() => ImageExport.Encode(png, name), closing.Token);
-            await using var output = new FileStream(Path.Combine(directory, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await output.WriteAsync(bytes, closing.Token);
-            SetStatus($"Saved {name}");
-            return;
-        }
+        var format = InstantSave.FormatFor(preferences);
         using var defaultFolder = !string.IsNullOrWhiteSpace(preferences.SaveDirectory) && Directory.Exists(preferences.SaveDirectory)
             ? await StorageProvider.TryGetFolderFromPathAsync(preferences.SaveDirectory)
             : null;
@@ -115,7 +108,7 @@ internal sealed partial class EditorWindow
                 stream.SetLength(0);
             await stream.WriteAsync(data, closing.Token);
         }
-        SetStatus($"Saved {file.Name}");
+        ShowSaved(file.TryGetLocalPath(), file.Name);
     }
 
     private async Task CopyAsync()
@@ -124,8 +117,14 @@ internal sealed partial class EditorWindow
         await CopyImageAsync(Surface.Document!.Export(Surface.ExportRegion));
         MarkClipboardBaseline();
         SetClipboardStatus(ClipboardState.UpToDate);
-        SetStatus("Copied to clipboard.");
+        ShowSuccess("Copied to clipboard.");
     }
+
+    // Avalonia's Windows clipboard hands the data over lazily, but FlushAsync (OleFlushClipboard) renders every format into the
+    // system clipboard and lets go of the bitmap, so it can be freed once the flush succeeded (it stays if the flush threw).
+    // macOS puts the bitmap on the pasteboard as a promise that is fulfilled when another app pastes, and X11 and Wayland answer
+    // paste requests later; on those systems the bitmap must stay alive until the next copy replaces it.
+    internal static bool RendersClipboardOnFlush => OperatingSystem.IsWindows();
 
     // Tests replace this to run without a system clipboard.
     internal Func<byte[], Task>? ClipboardWriter { get; set; }
@@ -146,7 +145,6 @@ internal sealed partial class EditorWindow
             }
             var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
             using var stream = new MemoryStream(bytes);
-            // The clipboard may request the image after SetBitmapAsync has completed.
             var bitmap = new Bitmap(stream);
             try
             {
@@ -160,6 +158,11 @@ internal sealed partial class EditorWindow
             clipboardBitmap?.Dispose();
             clipboardBitmap = bitmap;
             await clipboard.FlushAsync();
+            if (RendersClipboardOnFlush)
+            {
+                clipboardBitmap = null;
+                bitmap.Dispose();
+            }
         }
         finally
         {
@@ -173,7 +176,7 @@ internal sealed partial class EditorWindow
         var bitmap = await clipboard.TryGetBitmapAsync();
         if (bitmap is null)
         {
-            SetStatus("No image on the clipboard.");
+            ShowInfo("No image on the clipboard.");
             return;
         }
         using var stream = new MemoryStream();

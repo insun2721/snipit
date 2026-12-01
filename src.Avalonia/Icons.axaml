@@ -35,4 +35,6 @@
   <StreamGeometry x:Key="ScrollIcon">M 5,3 L 15,3 15,17 5,17 Z M 10,7 L 10,13 M 7.5,10.5 L 10,13 12.5,10.5</StreamGeometry>
   <StreamGeometry x:Key="GifIcon">M 3,5 L 17,5 17,15 3,15 Z M 8.5,7.5 L 12.5,10 8.5,12.5 Z</StreamGeometry>
   <StreamGeometry x:Key="PlusIcon">M 10,4 L 10,16 M 4,10 L 16,10</StreamGeometry>
+  <StreamGeometry x:Key="InfoIcon">M 10,2.5 A 7.5,7.5 0 1 1 10,17.5 A 7.5,7.5 0 1 1 10,2.5 Z M 10,9 L 10,14 M 10,6 L 10,6.3</StreamGeometry>
+  <StreamGeometry x:Key="WarningIcon">M 10,3 L 18,17 L 2,17 Z M 10,8 L 10,12 M 10,14.6 L 10,14.9</StreamGeometry>
 </ResourceDictionary>

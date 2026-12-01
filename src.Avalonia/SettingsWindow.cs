@@ -11,6 +11,9 @@ internal sealed class SettingsWindow : Window
 {
     internal ComboBox ThemePicker { get; }
     internal CheckBox AutoCopyBox { get; }
+    internal ComboBox AfterCaptureBox { get; }
+    internal TextBox FileNameBox { get; }
+    internal TextBlock FileNameNote { get; }
     internal bool CheckUpdatesRequested { get; private set; }
     private Func<string?> getStatus = () => null;
     internal string? StatusMessage => getStatus();
@@ -23,8 +26,13 @@ internal sealed class SettingsWindow : Window
         Height = 570;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var options = new StackPanel { Spacing = 8 };
-        var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
-        var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
+        var afterCapture = new ComboBox
+        {
+            ItemsSource = new[] { "Show a quick card", "Open the editor", "Copy only" }.Select(UiLanguage.Get).ToArray(),
+            SelectedIndex = Enum.IsDefined(preferences.AfterCapture) ? (int)preferences.AfterCapture : 0
+        };
+        AfterCaptureBox = afterCapture;
+        Named(afterCapture, "After capture");
         var history = Check("Keep capture history", preferences.CaptureHistory);
         var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
         var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
@@ -36,16 +44,16 @@ internal sealed class SettingsWindow : Window
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
         var updates = Check("Check for Avalonia updates (Windows)", preferences.CheckUpdates);
         var autoDownload = Check("Download updates automatically (Windows)", preferences.AutoDownloadUpdates);
-        var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
-            SelectedIndex = preferences.KoreanInterface ? 1 : 0 };
-        var theme = new ComboBox
+        var language = Named(new ComboBox { ItemsSource = new[] { "English", "한국어" },
+            SelectedIndex = preferences.KoreanInterface ? 1 : 0 }, "Interface language (restart required)");
+        var theme = Named(new ComboBox
         {
             ItemsSource = AppTheme.Choices.Select(choice => UiLanguage.Get(choice == AppTheme.Auto ? "System default" : choice)).ToArray(),
             SelectedIndex = AppTheme.IndexOf(preferences.Theme)
-        };
+        }, "Theme");
         ThemePicker = theme;
         theme.SelectionChanged += (_, _) => AppTheme.Apply(AppTheme.Choices[Math.Max(0, theme.SelectedIndex)]);
-        var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
+        var directory = Named(new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" }, "Save folder");
         var browse = new Button { Content = "Browse…" };
         browse.Click += async (_, _) =>
         {
@@ -59,16 +67,43 @@ internal sealed class SettingsWindow : Window
         var folderRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
             Children = { directory, browse } };
         Grid.SetColumn(browse, 1);
-        var formats = new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat };
-        var shade = new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100) };
-        var loupe = new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
-            "Bottom right", "Bottom", "Bottom left", "Left" }, SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) };
-        var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
-        var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
+        var formats = Named(new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat },
+            "Default output format");
+        var template = Named(new TextBox { Text = preferences.FileNameTemplate, PlaceholderText = FileNameTemplate.Default }, "File name pattern");
+        var templateNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "hint" } };
+        FileNameBox = template;
+        FileNameNote = templateNote;
+        void RefreshTemplateNote()
+        {
+            var valid = FileNameTemplate.IsValid(template.Text);
+            templateNote.Classes.Set("errorText", !valid);
+            templateNote.Text = valid
+                ? string.Format(UiLanguage.Get("Example: {0}"),
+                    $"{FileNameTemplate.Render(template.Text, DateTime.Now)}.{formats.SelectedItem as string ?? "png"}")
+                : UiLanguage.Get("This pattern cannot be used in file names. The default pattern is used instead.");
+        }
+        template.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+                RefreshTemplateNote();
+        };
+        formats.SelectionChanged += (_, _) => RefreshTemplateNote();
+        RefreshTemplateNote();
+        var shade = Named(new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100) },
+            "Selection shade (%) · Windows");
+        var loupe = Named(new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
+            "Bottom right", "Bottom", "Bottom left", "Left" }, SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) },
+            "Magnifier position · Windows");
+        var fps = Named(new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond },
+            "GIF frames per second · Windows");
+        var duration = Named(new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) },
+            "GIF time limit (seconds) · Windows");
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { silent, silentSave, autoCopy, editCopy, history, cursor, sound, startInTray, runAtLogin,
-            fit, updates, autoDownload, Label("Interface language (restart required)"), language, Label("Theme"), theme,
+        foreach (var control in new Control[] { Label("After capture"), afterCapture, autoCopy,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
+            Label("File name pattern ({date format} parts)"), template, templateNote,
+            editCopy, history, cursor, sound, startInTray, runAtLogin,
+            fit, updates, autoDownload, Label("Interface language (restart required)"), language, Label("Theme"), theme,
             Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
             Label("GIF frames per second · Windows"), fps, Label("GIF time limit (seconds) · Windows"), duration, skip })
             options.Children.Add(control);
@@ -79,7 +114,7 @@ internal sealed class SettingsWindow : Window
             options.Children.Add(Label("Global capture shortcuts", heading: true));
             foreach (var (mode, binding) in preferences.CaptureKeys)
             {
-                var input = new TextBox { Text = binding };
+                var input = Named(new TextBox { Text = binding }, mode.ToString());
                 options.Children.Add(Setting(mode.ToString(), input));
                 captureKeys.Add(mode, input);
             }
@@ -89,8 +124,9 @@ internal sealed class SettingsWindow : Window
         var toolKeys = new Dictionary<EditorTool, TextBox>();
         foreach (var (tool, key) in preferences.ToolKeys)
         {
-            var input = new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1 };
-            options.Children.Add(Setting(tool == EditorTool.None ? "Select" : tool.ToString(), input));
+            var name = tool == EditorTool.None ? "Select" : tool.ToString();
+            var input = Named(new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1 }, name);
+            options.Children.Add(Setting(name, input));
             toolKeys.Add(tool, input);
         }
 
@@ -146,8 +182,8 @@ internal sealed class SettingsWindow : Window
                 captures[mode] = binding;
             }
 
-            preferences.SilentCapture = silent.IsChecked == true;
-            preferences.SilentSaveToFolder = silentSave.IsChecked == true;
+            preferences.AfterCapture = (AfterCaptureAction)Math.Max(0, afterCapture.SelectedIndex);
+            preferences.SilentCapture = preferences.AfterCapture != AfterCaptureAction.OpenEditor;
             preferences.CaptureHistory = history.IsChecked == true;
             preferences.IncludeCursor = cursor.IsChecked == true;
             preferences.CopyOnCapture = autoCopy.IsChecked == true;
@@ -162,6 +198,8 @@ internal sealed class SettingsWindow : Window
             preferences.Theme = AppTheme.Choices[Math.Max(0, theme.SelectedIndex)];
             preferences.SaveDirectory = directory.Text?.Trim() ?? "";
             preferences.SaveFormat = formats.SelectedItem as string ?? "png";
+            preferences.FileNameTemplate = FileNameTemplate.Normalize(template.Text);
+            template.Text = preferences.FileNameTemplate;
             preferences.OverlayShade = (int)(shade.Value ?? 24);
             preferences.MagnifierPosition = loupe.SelectedIndex;
             preferences.GifFramesPerSecond = fps.SelectedItem is int selected ? selected : 30;
@@ -191,6 +229,13 @@ internal sealed class SettingsWindow : Window
     private static TextBlock Label(string text, bool heading = false) =>
         new() { Text = text, FontWeight = heading ? FontWeight.SemiBold : FontWeight.Normal,
             Margin = heading ? new Thickness(0, 12, 0, 0) : default };
+
+    // Screen readers read the label next to a field only when the field itself carries it.
+    private static T Named<T>(T control, string name) where T : Control
+    {
+        Avalonia.Automation.AutomationProperties.SetName(control, name);
+        return control;
+    }
 
     private static CheckBox Check(string label, bool enabled) => new() { Content = label, IsChecked = enabled };
 

@@ -62,15 +62,16 @@ internal sealed partial class EditorWindow
     {
         var token = closing.Token;
         var client = new GitHubUpdateClient(UpdateHttp);
-        SetStatus("Checking for SnipIt Avalonia updates…");
-        var release = await client.CheckAsync(CurrentVersion, token);
+        var checking = Notify(ToastKind.Info, "Checking for SnipIt Avalonia updates…", keep: true);
+        UpdateRelease? release;
+        try { release = await client.CheckAsync(CurrentVersion, token); }
+        finally { checking.Dismiss(); }
         if (release is null)
         {
-            SetStatus("No newer Avalonia release is available.");
+            ShowInfo("No newer Avalonia release is available.");
             return;
         }
 
-        SetStatus("");
         var notes = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
             Text = $"SnipIt Avalonia {release.Tag}\n\n{release.Notes}" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
