@@ -75,7 +75,8 @@ internal static class UiLanguage
         ["Combine duplicate GIF frames"] = "동일한 GIF 프레임 합치기",
         ["Global capture shortcuts"] = "전역 캡처 단축키",
         ["Editor shortcuts · use a letter or leave blank"] = "편집 단축키 · 영문 한 글자 또는 비워 두기",
-        ["Interface language (restart required)"] = "앱 언어 (재시작 필요)"
+        ["Interface language (restart required)"] = "앱 언어 (재시작 필요)",
+        ["Theme"] = "테마", ["System default"] = "시스템 설정 따름", ["Light"] = "라이트", ["Dark"] = "다크"
     };
 
     internal static string Get(string text) => Korean && Translations.TryGetValue(text, out var translation) ? translation : text;

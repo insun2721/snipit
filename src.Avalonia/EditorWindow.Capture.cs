@@ -68,14 +68,14 @@ internal sealed partial class EditorWindow
         var save = new Button { Content = "Save" };
         var toast = new Window
         {
-            Title = "SnipIt capture copied", Width = 375, Height = 63,
+            Title = "SnipIt capture copied", Classes = { "themed" }, Width = 375, Height = 63,
             WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, ShowActivated = false,
             Topmost = true, WindowStartupLocation = WindowStartupLocation.Manual,
             Position = new PixelPoint(screen.WorkingArea.Right - (int)(391 * screen.Scaling),
                 screen.WorkingArea.Bottom - (int)(79 * screen.Scaling)),
-            Content = new Border { Padding = new Thickness(12), Background = Brushes.White,
+            Content = new Border { Classes = { "toast" }, Padding = new Thickness(12),
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                    Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"), Foreground = Brushes.Black,
+                    Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"),
                         VerticalAlignment = VerticalAlignment.Center }, open, save } } }
         };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };

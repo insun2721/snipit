@@ -10,8 +10,8 @@
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#C2D0E1" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Opacity" Value="0" />
       <Setter Property="IsHitTestVisible" Value="False" />
@@ -34,12 +34,12 @@
       </Setter>
     </Style>
     <Style Selector="Button.tileDelete:pointerover">
-      <Setter Property="Background" Value="#FFF1F3" />
-      <Setter Property="BorderBrush" Value="#E5A2AD" />
+      <Setter Property="Background" Value="{DynamicResource DangerWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
     </Style>
     <Style Selector="Button.tileDelete:pressed">
-      <Setter Property="Background" Value="#FFE1E7" />
-      <Setter Property="BorderBrush" Value="#CF6A80" />
+      <Setter Property="Background" Value="{DynamicResource DangerWashStrongBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderStrongBrush}" />
     </Style>
     <Style Selector="Path.checkGlyph">
       <Setter Property="IsVisible" Value="False" />
@@ -48,28 +48,27 @@
       <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="Border.tileFrame">
-      <Setter Property="BorderBrush" Value="#E0E7F0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="local|CaptureHistoryTile.marked Border.tileFrame">
-      <Setter Property="BorderBrush" Value="#1B64DA" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
   </UserControl.Styles>
-  <Border Classes="tileFrame" Background="#F2F6FB" CornerRadius="5" ClipToBounds="True" Height="94">
+  <Border Classes="tileFrame" Background="{DynamicResource SurfaceSoftBrush}" CornerRadius="5" ClipToBounds="True" Height="94">
     <Grid>
       <local:CaptureHistoryThumbnail Stretch="Uniform" />
       <ToggleButton x:Name="SelectCaptureButton" Classes="tileAction" Margin="4" HorizontalAlignment="Left"
                     VerticalAlignment="Top" AutomationProperties.Name="Select capture">
-        <Border Width="15" Height="15" Background="White" BorderBrush="#48607E" BorderThickness="1" CornerRadius="2">
-          <Path Classes="checkGlyph" Data="M 2,6 L 5,9 10,3" Stroke="#1B64DA" StrokeThickness="1.7"
+        <Border Width="15" Height="15" Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource IconStrokeBrush}" BorderThickness="1" CornerRadius="2">
+          <Path Classes="lineIcon accent fit checkGlyph" Width="11" Height="11" Data="{DynamicResource CheckIcon}"
                 HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
       </ToggleButton>
       <Button x:Name="DeleteCaptureButton" Classes="tileAction tileDelete" Margin="4" HorizontalAlignment="Right"
               VerticalAlignment="Top" AutomationProperties.Name="Delete this capture">
-        <Path Data="M 2,4 L 14,4 M 6,2 L 10,2 M 4,4 L 5,13 11,13 12,4 M 7,6 L 7,10 M 9,6 L 9,10"
-              Stroke="#B52E40" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"
+        <Path Classes="lineIcon danger fit" Width="16" Height="16" Data="{DynamicResource TrashIcon}"
               HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
     </Grid>

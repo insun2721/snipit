@@ -1,0 +1,107 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="AccentColor">#1B64DA</Color>
+      <SolidColorBrush x:Key="AccentBrush" Color="#1B64DA" />
+      <Color x:Key="AccentWashColor">#E8F2FF</Color>
+      <SolidColorBrush x:Key="AccentWashBrush" Color="#E8F2FF" />
+      <Color x:Key="AccentWashStrongColor">#DCEBFF</Color>
+      <SolidColorBrush x:Key="AccentWashStrongBrush" Color="#DCEBFF" />
+      <Color x:Key="AccentBorderColor">#B9D5FD</Color>
+      <SolidColorBrush x:Key="AccentBorderBrush" Color="#B9D5FD" />
+      <Color x:Key="AccentHoverColor">#1556BF</Color>
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#1556BF" />
+      <Color x:Key="OnAccentColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+      <Color x:Key="CanvasColor">#EEF2F7</Color>
+      <SolidColorBrush x:Key="CanvasBrush" Color="#EEF2F7" />
+      <Color x:Key="SurfaceColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+      <Color x:Key="SurfaceRaisedColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#FFFFFF" />
+      <Color x:Key="SurfaceSoftColor">#F6F8FB</Color>
+      <SolidColorBrush x:Key="SurfaceSoftBrush" Color="#F6F8FB" />
+      <Color x:Key="DividerColor">#E0E7F0</Color>
+      <SolidColorBrush x:Key="DividerBrush" Color="#E0E7F0" />
+      <Color x:Key="InkColor">#191F28</Color>
+      <SolidColorBrush x:Key="InkBrush" Color="#191F28" />
+      <Color x:Key="MutedColor">#586575</Color>
+      <SolidColorBrush x:Key="MutedBrush" Color="#586575" />
+      <Color x:Key="DisabledColor">#5F6E83</Color>
+      <SolidColorBrush x:Key="DisabledBrush" Color="#5F6E83" />
+      <Color x:Key="DangerColor">#D62B3A</Color>
+      <SolidColorBrush x:Key="DangerBrush" Color="#D62B3A" />
+      <Color x:Key="DangerWashColor">#FFF1F3</Color>
+      <SolidColorBrush x:Key="DangerWashBrush" Color="#FFF1F3" />
+      <Color x:Key="DangerWashStrongColor">#FFE1E7</Color>
+      <SolidColorBrush x:Key="DangerWashStrongBrush" Color="#FFE1E7" />
+      <Color x:Key="DangerBorderColor">#E5A2AD</Color>
+      <SolidColorBrush x:Key="DangerBorderBrush" Color="#E5A2AD" />
+      <Color x:Key="DangerBorderStrongColor">#CF6A80</Color>
+      <SolidColorBrush x:Key="DangerBorderStrongBrush" Color="#CF6A80" />
+      <Color x:Key="SuccessColor">#0A8A5A</Color>
+      <SolidColorBrush x:Key="SuccessBrush" Color="#0A8A5A" />
+      <Color x:Key="ControlBgColor">#F8FAFD</Color>
+      <SolidColorBrush x:Key="ControlBgBrush" Color="#F8FAFD" />
+      <Color x:Key="ControlBorderColor">#DBE3EE</Color>
+      <SolidColorBrush x:Key="ControlBorderBrush" Color="#DBE3EE" />
+      <Color x:Key="ControlHoverColor">#EDF4FD</Color>
+      <SolidColorBrush x:Key="ControlHoverBrush" Color="#EDF4FD" />
+      <Color x:Key="IconStrokeColor">#48607E</Color>
+      <SolidColorBrush x:Key="IconStrokeBrush" Color="#48607E" />
+      <BoxShadows x:Key="CardShadow">0 10 34 0 #1A416BA2</BoxShadows>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="AccentColor">#5B9BFF</Color>
+      <SolidColorBrush x:Key="AccentBrush" Color="#5B9BFF" />
+      <Color x:Key="AccentWashColor">#14305A</Color>
+      <SolidColorBrush x:Key="AccentWashBrush" Color="#14305A" />
+      <Color x:Key="AccentWashStrongColor">#1B3F73</Color>
+      <SolidColorBrush x:Key="AccentWashStrongBrush" Color="#1B3F73" />
+      <Color x:Key="AccentBorderColor">#2F5C9E</Color>
+      <SolidColorBrush x:Key="AccentBorderBrush" Color="#2F5C9E" />
+      <Color x:Key="AccentHoverColor">#7FB0FF</Color>
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#7FB0FF" />
+      <Color x:Key="OnAccentColor">#0C1117</Color>
+      <SolidColorBrush x:Key="OnAccentBrush" Color="#0C1117" />
+      <Color x:Key="CanvasColor">#0C1117</Color>
+      <SolidColorBrush x:Key="CanvasBrush" Color="#0C1117" />
+      <Color x:Key="SurfaceColor">#141A22</Color>
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#141A22" />
+      <Color x:Key="SurfaceRaisedColor">#1C2430</Color>
+      <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#1C2430" />
+      <Color x:Key="SurfaceSoftColor">#11171F</Color>
+      <SolidColorBrush x:Key="SurfaceSoftBrush" Color="#11171F" />
+      <Color x:Key="DividerColor">#26303D</Color>
+      <SolidColorBrush x:Key="DividerBrush" Color="#26303D" />
+      <Color x:Key="InkColor">#E6ECF3</Color>
+      <SolidColorBrush x:Key="InkBrush" Color="#E6ECF3" />
+      <Color x:Key="MutedColor">#8D9AAB</Color>
+      <SolidColorBrush x:Key="MutedBrush" Color="#8D9AAB" />
+      <Color x:Key="DisabledColor">#7F8B9D</Color>
+      <SolidColorBrush x:Key="DisabledBrush" Color="#7F8B9D" />
+      <Color x:Key="DangerColor">#FF6B78</Color>
+      <SolidColorBrush x:Key="DangerBrush" Color="#FF6B78" />
+      <Color x:Key="DangerWashColor">#3A1D24</Color>
+      <SolidColorBrush x:Key="DangerWashBrush" Color="#3A1D24" />
+      <Color x:Key="DangerWashStrongColor">#4A232C</Color>
+      <SolidColorBrush x:Key="DangerWashStrongBrush" Color="#4A232C" />
+      <Color x:Key="DangerBorderColor">#7A3A46</Color>
+      <SolidColorBrush x:Key="DangerBorderBrush" Color="#7A3A46" />
+      <Color x:Key="DangerBorderStrongColor">#A04A5C</Color>
+      <SolidColorBrush x:Key="DangerBorderStrongBrush" Color="#A04A5C" />
+      <Color x:Key="SuccessColor">#3FD39A</Color>
+      <SolidColorBrush x:Key="SuccessBrush" Color="#3FD39A" />
+      <Color x:Key="ControlBgColor">#1C2430</Color>
+      <SolidColorBrush x:Key="ControlBgBrush" Color="#1C2430" />
+      <Color x:Key="ControlBorderColor">#2C3746</Color>
+      <SolidColorBrush x:Key="ControlBorderBrush" Color="#2C3746" />
+      <Color x:Key="ControlHoverColor">#243040</Color>
+      <SolidColorBrush x:Key="ControlHoverBrush" Color="#243040" />
+      <Color x:Key="IconStrokeColor">#AAB7C6</Color>
+      <SolidColorBrush x:Key="IconStrokeBrush" Color="#AAB7C6" />
+      <BoxShadows x:Key="CardShadow">0 10 34 0 #66000000</BoxShadows>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

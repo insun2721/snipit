@@ -4,17 +4,17 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 
 namespace SnipIt.Desktop;
 
 internal sealed class SettingsWindow : Window
 {
+    internal ComboBox ThemePicker { get; }
+
     internal SettingsWindow(DesktopPreferences preferences)
     {
         Title = UiLanguage.Get("SnipIt settings");
-        RequestedThemeVariant = ThemeVariant.Light;
-        Background = Brushes.White;
+        Classes.Add("themed");
         Width = 500;
         Height = 570;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -32,6 +32,13 @@ internal sealed class SettingsWindow : Window
         var autoDownload = Check("Download updates automatically (Windows)", preferences.AutoDownloadUpdates);
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
             SelectedIndex = preferences.KoreanInterface ? 1 : 0 };
+        var theme = new ComboBox
+        {
+            ItemsSource = AppTheme.Choices.Select(choice => UiLanguage.Get(choice == AppTheme.Auto ? "System default" : choice)).ToArray(),
+            SelectedIndex = AppTheme.IndexOf(preferences.Theme)
+        };
+        ThemePicker = theme;
+        theme.SelectionChanged += (_, _) => AppTheme.Apply(AppTheme.Choices[Math.Max(0, theme.SelectedIndex)]);
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
         var browse = new Button { Content = "Browse…" };
         browse.Click += async (_, _) =>
@@ -54,7 +61,7 @@ internal sealed class SettingsWindow : Window
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
         foreach (var control in new Control[] { silent, silentSave, autoCopy, history, cursor, sound, startInTray, runAtLogin,
-            fit, updates, autoDownload, Label("Interface language (restart required)"), language,
+            fit, updates, autoDownload, Label("Interface language (restart required)"), language, Label("Theme"), theme,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
             Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
             Label("GIF frames per second · Windows"), fps, Label("GIF time limit (seconds) · Windows"), duration, skip })
@@ -138,6 +145,7 @@ internal sealed class SettingsWindow : Window
             preferences.CheckUpdates = updates.IsChecked == true;
             preferences.AutoDownloadUpdates = autoDownload.IsChecked == true;
             preferences.KoreanInterface = language.SelectedIndex == 1;
+            preferences.Theme = AppTheme.Choices[Math.Max(0, theme.SelectedIndex)];
             preferences.SaveDirectory = directory.Text?.Trim() ?? "";
             preferences.SaveFormat = formats.SelectedItem as string ?? "png";
             preferences.OverlayShade = (int)(shade.Value ?? 24);

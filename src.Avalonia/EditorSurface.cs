@@ -27,8 +27,6 @@ internal enum EditorTool
 internal sealed class EditorSurface : Control
 {
     private const double MarginAroundImage = 28;
-    private static readonly IBrush ImageMatte = new SolidColorBrush(Color.FromRgb(248, 250, 253));
-    private static readonly Pen ImageOutline = new(new SolidColorBrush(Color.FromRgb(192, 204, 220)), 1);
     private static readonly IBrush Shade = new SolidColorBrush(Color.FromArgb(CropSelection.OutsideShadeAlpha, 0, 0, 0));
     private static readonly Pen CropOutlineOuter = new(Brushes.White, 3);
     private static readonly Pen CropOutlineInner = new(new SolidColorBrush(Color.FromRgb(49, 130, 246)), 1);
@@ -41,6 +39,7 @@ internal sealed class EditorSurface : Control
     private static readonly Cursor BackDiagonal = new(StandardCursorType.TopLeftCorner);
 
     private readonly List<DrawingPointF> stroke = [];
+    private Pen? imageOutline;
     private Color strokeColor;
     private float strokeWidth;
     private bool horizontalHighlight;
@@ -75,6 +74,17 @@ internal sealed class EditorSurface : Control
         pan = default;
         InvalidateVisual();
         ZoomChanged?.Invoke();
+    }
+
+    public EditorSurface() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+
+    private IBrush ThemeBrush(string key) =>
+        this.TryFindResource(key, ActualThemeVariant, out var found) && found is IBrush themed ? themed : Brushes.Gray;
+
+    private Pen ImageOutlinePen()
+    {
+        var brush = ThemeBrush("ControlBorderBrush");
+        return imageOutline is { } pen && ReferenceEquals(pen.Brush, brush) ? pen : imageOutline = new Pen(brush, 1);
     }
 
     private double DeviceScale => TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
@@ -143,7 +153,7 @@ internal sealed class EditorSurface : Control
         var rasterized = document.UseRasterPreview;
         var bitmap = rasterized ? document.RasterPreview : document.Preview;
         var bitmapScale = bitmap.Size.Width / bitmap.PixelSize.Width;
-        context.DrawRectangle(ImageMatte, ImageOutline, image.Inflate(0.5));
+        context.DrawRectangle(ThemeBrush("SurfaceSoftBrush"), ImageOutlinePen(), image.Inflate(0.5));
         context.DrawImage(bitmap,
             new Rect(source.X * bitmapScale, source.Y * bitmapScale,
                 source.Width * bitmapScale, source.Height * bitmapScale), image);

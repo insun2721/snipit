@@ -25,4 +25,7 @@
     <Compile Include="../src.WinUI/Services/SingleInstance.cs" Link="Shared/SingleInstance.cs" />
     <Compile Include="../src/Utils/CropSelection.cs" Link="Shared/CropSelection.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SnipIt.Avalonia.Tests" />
+  </ItemGroup>
 </Project>

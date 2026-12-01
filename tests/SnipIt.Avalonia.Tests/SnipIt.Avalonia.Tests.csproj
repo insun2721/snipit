@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>SnipIt.Avalonia.Tests</RootNamespace>
+    <!-- The app project is a WinExe; its own Main must not become the test entry point. -->
+    <StartupObject>SnipIt.Avalonia.Tests.TestRunner</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Skia" Version="12.1.6" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <ProjectReference Include="../../src.Avalonia/SnipIt.Avalonia.csproj" />
+  </ItemGroup>
+</Project>

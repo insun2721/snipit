@@ -23,6 +23,14 @@ GIF capture through the save dialog, OCR with installed language packs, and rapi
 history switching while editing. The automated GIF limit test checks the transition
 into saving without opening a native save dialog.
 
+## Avalonia headless tests
+
+Install .NET 8 or later, then run `dotnet run --project tests/SnipIt.Avalonia.Tests -c Release`.
+The Avalonia edition's editor document, annotations, capture history and preferences run
+against a headless Skia platform with a temporary `SNIPIT_DATA_DIRECTORY`, so no window,
+tray icon, screen capture or real user data is involved. Add new checks as a
+`<Feature>Tests.Run()` file and register it in `TestRunner.cs`.
+
 ## Updater tests
 
 The regression runner additionally checks numeric versions, prerelease/downgrade

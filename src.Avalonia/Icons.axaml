@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- 20x20 grid, stroke 1.5, round caps and joins (style: Path.lineIcon) -->
+  <StreamGeometry x:Key="CaptureIcon">M 7,3 L 3,3 3,7 M 13,3 L 17,3 17,7 M 3,13 L 3,17 7,17 M 13,17 L 17,17 17,13 M 10,7 L 10,13 M 7,10 L 13,10</StreamGeometry>
+  <StreamGeometry x:Key="ChevronIcon">M 4,7 L 10,13 16,7</StreamGeometry>
+  <StreamGeometry x:Key="OpenIcon">M 2,6 L 2,16 16,16 18,8 9,8 7,5 3,5 Z</StreamGeometry>
+  <StreamGeometry x:Key="CropIcon">M 6,2 L 6,14 18,14 M 2,6 L 14,6 14,18</StreamGeometry>
+  <StreamGeometry x:Key="RectangleIcon">M 3,5 L 17,5 17,15 3,15 Z</StreamGeometry>
+  <StreamGeometry x:Key="ArrowIcon">M 3,17 L 17,3 M 9,3 L 17,3 17,11</StreamGeometry>
+  <StreamGeometry x:Key="PencilIcon">M 3,17 L 4,12 13,3 17,7 8,16 3,17 M 11,5 L 15,9</StreamGeometry>
+  <StreamGeometry x:Key="UndoIcon">M 8,4 L 3,9 8,14 M 3,9 L 12,9 C 16,9 17,12 17,16</StreamGeometry>
+  <StreamGeometry x:Key="RedoIcon">M 12,4 L 17,9 12,14 M 17,9 L 8,9 C 4,9 3,12 3,16</StreamGeometry>
+  <StreamGeometry x:Key="CopyIcon">M 6,6 L 16,6 16,17 6,17 Z M 3,13 L 3,3 12,3</StreamGeometry>
+  <StreamGeometry x:Key="SaveIcon">M 10,3 L 10,13 M 6,9 L 10,13 14,9 M 3,14 L 3,17 17,17 17,14</StreamGeometry>
+
+  <StreamGeometry x:Key="SelectIcon">M 5,3 L 5,16 L 8.5,12.5 L 11,17.5 L 13,16.5 L 10.5,11.5 L 15.5,11.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="LineIcon">M 4,16 L 16,4</StreamGeometry>
+  <StreamGeometry x:Key="EllipseIcon">M 3,10 A 7,5.5 0 1 0 17,10 A 7,5.5 0 1 0 3,10 Z</StreamGeometry>
+  <StreamGeometry x:Key="TextIcon">M 4,4 L 16,4 M 10,4 L 10,16 M 7.5,16 L 12.5,16</StreamGeometry>
+  <StreamGeometry x:Key="HighlighterIcon">M 12,2.5 L 17,7.5 L 9,15.5 L 4,15.5 L 4,10.5 Z M 9.5,5 L 14.5,10 M 3,18 L 17,18</StreamGeometry>
+  <StreamGeometry x:Key="MosaicIcon">M 3,3 L 17,3 17,17 3,17 Z M 3,8.5 L 17,8.5 M 3,13 L 17,13 M 8.5,3 L 8.5,17 M 13,3 L 13,17</StreamGeometry>
+  <StreamGeometry x:Key="BlurIcon">M 10,3 C 10,3 4.5,9 4.5,12.5 A 5.5,5.5 0 0 0 15.5,12.5 C 15.5,9 10,3 10,3 Z</StreamGeometry>
+  <StreamGeometry x:Key="StepIcon">M 10,2.5 A 7.5,7.5 0 1 1 10,17.5 A 7.5,7.5 0 1 1 10,2.5 Z M 8.2,7.8 L 10.5,6.2 L 10.5,13.8</StreamGeometry>
+  <StreamGeometry x:Key="PinIcon">M 7,3 L 13,3 M 8,3 L 8,9 L 5.5,12 L 14.5,12 L 12,9 L 12,3 M 10,12 L 10,17</StreamGeometry>
+  <StreamGeometry x:Key="ShareIcon">M 10,12 L 10,3 M 6.5,6.5 L 10,3 L 13.5,6.5 M 4,10 L 4,17 L 16,17 L 16,10</StreamGeometry>
+  <StreamGeometry x:Key="SettingsIcon">M 8.28,4.36 L 8.59,2.02 L 11.41,2.02 L 11.72,4.36 L 12.77,4.79 L 14.65,3.36 L 16.64,5.35 L 15.21,7.23 L 15.64,8.28 L 17.98,8.59 L 17.98,11.41 L 15.64,11.72 L 15.21,12.77 L 16.64,14.65 L 14.65,16.64 L 12.77,15.21 L 11.72,15.64 L 11.41,17.98 L 8.59,17.98 L 8.28,15.64 L 7.23,15.21 L 5.35,16.64 L 3.36,14.65 L 4.79,12.77 L 4.36,11.72 L 2.02,11.41 L 2.02,8.59 L 4.36,8.28 L 4.79,7.23 L 3.36,5.35 L 5.35,3.36 L 7.23,4.79 Z M 10,7.4 A 2.6,2.6 0 1 1 10,12.6 A 2.6,2.6 0 1 1 10,7.4 Z</StreamGeometry>
+  <StreamGeometry x:Key="HistoryIcon">M 10,2.5 A 7.5,7.5 0 1 1 10,17.5 A 7.5,7.5 0 1 1 10,2.5 Z M 10,6 L 10,10 L 13,12</StreamGeometry>
+  <StreamGeometry x:Key="CloseIcon">M 5,5 L 15,15 M 15,5 L 5,15</StreamGeometry>
+  <StreamGeometry x:Key="TrashIcon">M 3,5.5 L 17,5.5 M 7.5,5.5 L 7.5,3 L 12.5,3 L 12.5,5.5 M 5,5.5 L 6,17 L 14,17 L 15,5.5 M 8.5,8.5 L 8.5,14 M 11.5,8.5 L 11.5,14</StreamGeometry>
+  <StreamGeometry x:Key="CheckIcon">M 4,10.5 L 8.5,15 L 16,5.5</StreamGeometry>
+  <StreamGeometry x:Key="FolderIcon">M 2.5,4.5 L 7.5,4.5 L 9.5,6.5 L 17.5,6.5 L 17.5,16 L 2.5,16 Z</StreamGeometry>
+  <StreamGeometry x:Key="ClipboardIcon">M 6,4.5 L 4,4.5 L 4,17 L 16,17 L 16,4.5 L 14,4.5 M 7,3 L 13,3 L 13,6 L 7,6 Z</StreamGeometry>
+</ResourceDictionary>

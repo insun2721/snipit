@@ -22,6 +22,14 @@ internal sealed class DesktopPreferences
     public bool CheckUpdates { get; set; } = true;
     public bool AutoDownloadUpdates { get; set; }
     public bool KoreanInterface { get; set; }
+    public string Theme { get; set; } = AppTheme.Auto;
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+    public EditorTool LastTool { get; set; }
+    public bool HistoryVisible { get; set; } = true;
     public string SaveDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
     public string SaveFormat { get; set; } = "png";
     public int OverlayShade { get; set; } = 24;
@@ -56,6 +64,7 @@ internal sealed class DesktopPreferences
                 if (saved.CaptureKeys is not null)
                     foreach (var (mode, key) in saved.CaptureKeys)
                         if (defaults.CaptureKeys.ContainsKey(mode)) defaults.CaptureKeys[mode] = key;
+                saved.Theme = AppTheme.Normalize(saved.Theme);
                 saved.ToolKeys = defaults.ToolKeys;
                 saved.CaptureKeys = defaults.CaptureKeys;
                 return saved;

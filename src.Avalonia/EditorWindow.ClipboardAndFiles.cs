@@ -22,7 +22,7 @@ internal sealed partial class EditorWindow
         }
         var input = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Text = text };
         var copy = new Button { Content = "Copy text" };
-        var dialog = new Window { Title = UiLanguage.Get("Recognized text"), Width = 565, Height = 370,
+        var dialog = new Window { Title = UiLanguage.Get("Recognized text"), Classes = { "themed" }, Width = 565, Height = 370,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 8, RowDefinitions = new RowDefinitions("*,Auto"),
             Children = { input, copy } };

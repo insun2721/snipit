@@ -70,7 +70,7 @@ internal sealed partial class EditorWindow
         var download = new Button { Content = "Download and verify" };
         var bundled = UpdateInstaller.CanInstall;
         var install = new Button { Content = "Install and restart", IsVisible = bundled, IsEnabled = false };
-        var dialog = new Window { Title = "SnipIt update", Width = 580, Height = 410,
+        var dialog = new Window { Title = "SnipIt update", Classes = { "themed" }, Width = 580, Height = 410,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, install } };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 8,

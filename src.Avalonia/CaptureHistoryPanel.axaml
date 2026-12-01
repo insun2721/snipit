@@ -12,11 +12,11 @@
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#E8F2FF" />
-      <Setter Property="BorderBrush" Value="#3182F6" />
+      <Setter Property="Background" Value="{DynamicResource AccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#DCEBFF" />
+      <Setter Property="Background" Value="{DynamicResource AccentWashStrongBrush}" />
     </Style>
     <Style Selector="ListBoxItem:focus-visible :is(Button).tileAction">
       <Setter Property="Opacity" Value="1" />
@@ -29,8 +29,7 @@
       <Button x:Name="ClosePanelButton" Grid.Column="1" Background="Transparent" Width="31" Height="32"
               Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="Hide capture history" ToolTip.Tip="Hide capture history">
-        <Path Data="M 3,3 L 11,11 M 11,3 L 3,11" Stroke="#48607E" StrokeThickness="1.5"
-              StrokeLineCap="Round" />
+        <Path Classes="lineIcon fit" Width="14" Height="14" Data="{DynamicResource CloseIcon}" />
       </Button>
     </Grid>
 

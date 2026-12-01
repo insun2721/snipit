@@ -23,6 +23,7 @@ internal sealed class GifRecordingWindow : Window
     {
         this.area = area;
         Title = "SnipIt GIF recording";
+        Classes.Add("themed");
         WindowStartupLocation = WindowStartupLocation.Manual;
         WindowDecorations = WindowDecorations.None;
         ShowInTaskbar = false;

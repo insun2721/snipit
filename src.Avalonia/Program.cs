@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using SnipIt.Services;
 
@@ -43,7 +42,7 @@ internal sealed class App : Application
 {
     private bool quitting;
 
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize() => AppTheme.Install(this);
 
     public override void OnFrameworkInitializationCompleted()
     {

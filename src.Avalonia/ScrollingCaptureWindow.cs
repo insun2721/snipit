@@ -2,8 +2,6 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
-using Avalonia.Styling;
 
 namespace SnipIt.Desktop;
 
@@ -21,7 +19,7 @@ internal static class ScrollingCaptureWindow
         var toolbar = new Window
         {
             Title = "SnipIt — Scrolling capture",
-            RequestedThemeVariant = ThemeVariant.Light,
+            Classes = { "themed" },
             Width = 460,
             Height = 52,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -32,7 +30,7 @@ internal static class ScrollingCaptureWindow
             CanResize = false,
             Content = new Border
             {
-                Background = Brushes.White, Padding = new Thickness(9),
+                Padding = new Thickness(9),
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7,
                     Children = { automatic, finish, cancel, summary } }
             }

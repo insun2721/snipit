@@ -21,7 +21,9 @@ jobs:
             !/*:Zone.Identifier
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: |
+            8.0.x
+            9.0.x
       - name: Identify standalone Avalonia release
         id: edition
         if: startsWith(github.ref, 'refs/tags/')
@@ -40,6 +42,10 @@ jobs:
             [xml]$xml = Get-Content $project
             if (@($xml.Project.PropertyGroup.Version) -notcontains $version) { throw "Version mismatch: $project" }
           }
+      - name: Build Avalonia edition
+        run: dotnet build src.Avalonia/SnipIt.Avalonia.csproj -c Release
+      - name: Avalonia headless tests
+        run: dotnet run --project tests/SnipIt.Avalonia.Tests -c Release
       - name: Editor core regression
         if: steps.edition.outputs.avalonia != 'true'
         run: dotnet run --project tests/SnipIt.WinUI.CoreTests -c Release

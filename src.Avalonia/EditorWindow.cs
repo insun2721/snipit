@@ -44,7 +44,10 @@ internal sealed partial class EditorWindow : Window
     internal EditorWindow(string? initialPath)
     {
         UiLanguage.Korean = preferences.KoreanInterface;
+        AppTheme.Apply(preferences.Theme);
         InitializeComponent();
+        HistoryRail.IsVisible = preferences.HistoryVisible;
+        InitializeWindowState();
         var version = CurrentVersion;
         Title = $"SnipIt v{version.ToString(version.Revision > 0 ? 4 : 3)}";
         using (var icon = AssetLoader.Open(new Uri(OperatingSystem.IsWindows()
@@ -97,6 +100,7 @@ internal sealed partial class EditorWindow : Window
         {
             Classes.Set("compact", e.NewSize.Height < 500);
             Classes.Set("narrow", e.NewSize.Width < 840);
+            TrackWindowBounds();
         };
         CopyButton.Click += async (_, _) => await RunAsync(CopyAsync);
         SaveButton.Click += async (_, _) => await RunAsync(SaveAsync);
@@ -119,6 +123,7 @@ internal sealed partial class EditorWindow : Window
             if (initialized)
                 return;
             initialized = true;
+            CaptureNormalBounds();
             if (OperatingSystem.IsLinux())
                 _ = RegisterLinuxShortcutAsync();
             ApplyPreferences();
@@ -144,6 +149,7 @@ internal sealed partial class EditorWindow : Window
         {
             FinishInlineText(apply: true);
             SaveCurrentHistory();
+            SaveWindowState();
         };
         UiLanguage.Apply(this);
         UpdateButtons();
@@ -155,17 +161,17 @@ internal sealed partial class EditorWindow : Window
         toolButtons.Add(EditorTool.Rectangle, RectangleButton);
         toolButtons.Add(EditorTool.Arrow, ArrowButton);
         toolButtons.Add(EditorTool.Pencil, PencilButton);
-        foreach (var (tool, name, glyph, tile) in new[]
+        foreach (var (tool, name, iconKey) in new[]
         {
-            (EditorTool.Line, "Line", "╱", "#E8F2FF"), (EditorTool.Ellipse, "Ellipse", "◯", "#FFF0F2"),
-            (EditorTool.Text, "Text", "T", "#E9F8F2"), (EditorTool.Highlight, "Highlighter", "▰", "#FFF5D6"),
-            (EditorTool.Mosaic, "Mosaic", "▦", "#F3EDFF"), (EditorTool.Blur, "Blur", "◌", "#EBF2FA")
+            (EditorTool.Line, "Line", "LineIcon"), (EditorTool.Ellipse, "Ellipse", "EllipseIcon"),
+            (EditorTool.Text, "Text", "TextIcon"), (EditorTool.Highlight, "Highlighter", "HighlighterIcon"),
+            (EditorTool.Mosaic, "Mosaic", "MosaicIcon"), (EditorTool.Blur, "Blur", "BlurIcon")
         })
         {
             var icon = new Border
             {
-                Classes = { "toolTile" }, Background = Brush.Parse(tile),
-                Child = new TextBlock { Text = glyph, FontSize = 18, FontWeight = FontWeight.Medium,
+                Classes = { "toolTile" },
+                Child = new Avalonia.Controls.Shapes.Path { Classes = { "lineIcon", "accent" }, Data = (Geometry?)this.FindResource(iconKey),
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
@@ -285,7 +291,9 @@ internal sealed partial class EditorWindow : Window
         await RunAsync(async () =>
         {
             var oldLogin = preferences.RunAtLogin;
-            if (!await new SettingsWindow(preferences).ShowDialog<bool>(this))
+            var saved = await new SettingsWindow(preferences).ShowDialog<bool>(this);
+            AppTheme.Apply(preferences.Theme);
+            if (!saved)
                 return;
             if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
             {
@@ -381,10 +389,10 @@ internal sealed partial class EditorWindow : Window
                     Height = 15,
                     CornerRadius = new Avalonia.CornerRadius(8),
                     Background = new SolidColorBrush(color),
-                    BorderThickness = color == Colors.White ? new Thickness(1) : default,
-                    BorderBrush = Brushes.Gray
+                    BorderThickness = color is { R: 255, G: 255, B: 255 } or { R: 25, G: 31, B: 40 } ? new Thickness(1) : default
                 }
             };
+            AppTheme.Bind((Border)button.Content, Border.BorderBrushProperty, "IconStrokeBrush");
             ToolTip.SetTip(button, name);
             AutomationProperties.SetName(button, name);
             button.Click += (_, _) =>
@@ -418,6 +426,8 @@ internal sealed partial class EditorWindow : Window
     {
         if (tool != EditorTool.Text)
             FinishInlineText(apply: true);
+        if (tool is not (EditorTool.None or EditorTool.Crop))
+            lastTool = tool;
         Surface.SetTool(tool);
         UpdateToolOptions();
         if (tool == EditorTool.Text)
@@ -519,6 +529,7 @@ internal sealed partial class EditorWindow : Window
         ZoomBar.IsVisible = true;
         Surface.SetFit(preferences.FitToWindow);
         UpdateToolOptions();
+        RestoreLastTool();
     }
 
     private async Task RunAsync(Func<Task> action)
