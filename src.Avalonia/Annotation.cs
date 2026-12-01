@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media;
 using SnipIt.Utils;
 using Point = System.Drawing.PointF;
@@ -11,8 +12,11 @@ internal sealed record StrokeWidthOption(int Pixels)
 
 internal sealed record Annotation(IReadOnlyList<Point> Points, Color Color, bool Closed = false,
     float StrokeWidth = 4, EditorTool Effect = EditorTool.None, string? Text = null, string? FontFamily = null,
-    bool Bold = false, bool Italic = false)
+    bool Bold = false, bool Italic = false, bool Highlighter = false)
 {
+    internal static Annotation CreateStep(Point center, Color color, float width, int number) =>
+        new([center], color, StrokeWidth: width, Effect: EditorTool.Step, Text: number.ToString(CultureInfo.InvariantCulture));
+
     internal static Annotation? Create(EditorTool tool, IReadOnlyList<Point> path, Color color, float width, bool horizontal)
     {
         if (path.Count < 2)
@@ -21,7 +25,7 @@ internal sealed record Annotation(IReadOnlyList<Point> Points, Color Color, bool
             return new Annotation(path, color, StrokeWidth: width);
         if (tool == EditorTool.Highlight)
             return new Annotation(HighlighterStroke.Align(path.ToArray(), horizontal), Color.FromArgb(105, 255, 222, 25),
-                StrokeWidth: Math.Max(8, width * 4.5f));
+                StrokeWidth: Math.Max(8, width * 4.5f), Highlighter: true);
 
         var start = path[0];
         var end = path[^1];

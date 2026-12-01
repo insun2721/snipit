@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Input;
+using Avalonia.Media;
 
 namespace SnipIt.Desktop;
 
@@ -30,6 +31,10 @@ internal sealed class DesktopPreferences
     public bool WindowMaximized { get; set; }
     public EditorTool LastTool { get; set; }
     public bool HistoryVisible { get; set; } = true;
+    public CaptureMode LastCaptureMode { get; set; } = CaptureMode.Region;
+    public bool AutoCopyEdits { get; set; } = true;
+    public Dictionary<string, string> ToolColors { get; set; } = [];
+    public Dictionary<string, float> ToolWidths { get; set; } = [];
     public string SaveDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
     public string SaveFormat { get; set; } = "png";
     public int OverlayShade { get; set; } = 24;
@@ -42,7 +47,7 @@ internal sealed class DesktopPreferences
         [EditorTool.None] = Key.V, [EditorTool.Crop] = Key.C, [EditorTool.Rectangle] = Key.R,
         [EditorTool.Arrow] = Key.A, [EditorTool.Pencil] = Key.P, [EditorTool.Line] = Key.L,
         [EditorTool.Ellipse] = Key.E, [EditorTool.Text] = Key.T, [EditorTool.Highlight] = Key.H,
-        [EditorTool.Mosaic] = Key.M, [EditorTool.Blur] = Key.B
+        [EditorTool.Mosaic] = Key.M, [EditorTool.Blur] = Key.B, [EditorTool.Step] = Key.N
     };
     public Dictionary<CaptureMode, string> CaptureKeys { get; set; } = new()
     {
@@ -51,6 +56,54 @@ internal sealed class DesktopPreferences
         [CaptureMode.LastSilent] = "Ctrl+Shift+E", [CaptureMode.Scrolling] = ""
     };
 
+    // Tools that remember a color and a width (Text keeps its font size in the width slot).
+    internal static readonly EditorTool[] ColorTools =
+        [EditorTool.Rectangle, EditorTool.Arrow, EditorTool.Pencil, EditorTool.Line, EditorTool.Ellipse, EditorTool.Text, EditorTool.Step];
+    internal static readonly EditorTool[] WidthTools =
+        [EditorTool.Rectangle, EditorTool.Arrow, EditorTool.Pencil, EditorTool.Line, EditorTool.Ellipse, EditorTool.Text, EditorTool.Highlight, EditorTool.Step];
+
+    internal static float DefaultToolWidth(EditorTool tool) => tool == EditorTool.Text ? 28 : 4;
+
+    internal Color ToolColor(EditorTool tool) =>
+        ToolColors.TryGetValue(tool.ToString(), out var hex) && AnnotationPalette.TryParseHex(hex, out var color)
+            ? color : AnnotationPalette.Default;
+
+    internal float ToolWidth(EditorTool tool) =>
+        ToolWidths.TryGetValue(tool.ToString(), out var width) && float.IsFinite(width) && width is >= 1 and <= 400
+            ? width : DefaultToolWidth(tool);
+
+    internal void SetToolColor(EditorTool tool, Color color) => ToolColors[tool.ToString()] = AnnotationPalette.ToHex(color);
+
+    internal void SetToolWidth(EditorTool tool, float width) => ToolWidths[tool.ToString()] = width;
+
+    internal const Key FilmstripKey = Key.F;
+
+    // F belongs to the film strip. Of tools sharing a key, one the user chose (present in the file) beats one that only
+    // has its default, then the first in tool order wins; the others go back to their default key, or to none if that is taken.
+    internal static void ResolveToolKeys(Dictionary<EditorTool, Key> keys, ISet<EditorTool> chosen, IReadOnlyDictionary<EditorTool, Key> defaults)
+    {
+        var order = keys.Keys.OrderBy(tool => chosen.Contains(tool) ? 0 : 1).ThenBy(tool => (int)tool).ToArray();
+        var taken = new HashSet<Key>();
+        var displaced = new List<EditorTool>();
+        foreach (var tool in order)
+        {
+            var key = keys[tool];
+            if (key == Key.None)
+                continue;
+            if (key == FilmstripKey || !taken.Add(key))
+                displaced.Add(tool);
+        }
+        foreach (var tool in displaced)
+        {
+            keys[tool] = Key.None;
+        }
+        foreach (var tool in displaced.OrderBy(tool => (int)tool))
+        {
+            if (defaults.TryGetValue(tool, out var fallback) && fallback != FilmstripKey && taken.Add(fallback))
+                keys[tool] = fallback;
+        }
+    }
+
     internal static DesktopPreferences Load()
     {
         var defaults = new DesktopPreferences();
@@ -58,13 +111,23 @@ internal sealed class DesktopPreferences
         {
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<DesktopPreferences>(File.ReadAllText(FilePath)) is { } saved)
             {
+                var chosen = new HashSet<EditorTool>();
                 if (saved.ToolKeys is not null)
                     foreach (var (tool, key) in saved.ToolKeys)
-                        if (defaults.ToolKeys.ContainsKey(tool)) defaults.ToolKeys[tool] = key;
+                        if (defaults.ToolKeys.ContainsKey(tool))
+                        {
+                            defaults.ToolKeys[tool] = key;
+                            chosen.Add(tool);
+                        }
+                ResolveToolKeys(defaults.ToolKeys, chosen, new DesktopPreferences().ToolKeys);
                 if (saved.CaptureKeys is not null)
                     foreach (var (mode, key) in saved.CaptureKeys)
                         if (defaults.CaptureKeys.ContainsKey(mode)) defaults.CaptureKeys[mode] = key;
                 saved.Theme = AppTheme.Normalize(saved.Theme);
+                saved.ToolColors ??= [];
+                saved.ToolWidths ??= [];
+                if (!Enum.IsDefined(saved.LastCaptureMode) || saved.LastCaptureMode == CaptureMode.LastSilent)
+                    saved.LastCaptureMode = CaptureMode.Region;
                 saved.ToolKeys = defaults.ToolKeys;
                 saved.CaptureKeys = defaults.CaptureKeys;
                 return saved;

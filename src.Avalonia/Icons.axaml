@@ -30,4 +30,9 @@
   <StreamGeometry x:Key="CheckIcon">M 4,10.5 L 8.5,15 L 16,5.5</StreamGeometry>
   <StreamGeometry x:Key="FolderIcon">M 2.5,4.5 L 7.5,4.5 L 9.5,6.5 L 17.5,6.5 L 17.5,16 L 2.5,16 Z</StreamGeometry>
   <StreamGeometry x:Key="ClipboardIcon">M 6,4.5 L 4,4.5 L 4,17 L 16,17 L 16,4.5 L 14,4.5 M 7,3 L 13,3 L 13,6 L 7,6 Z</StreamGeometry>
+  <StreamGeometry x:Key="DesktopIcon">M 3,4 L 17,4 17,13 3,13 Z M 7,17 L 13,17 M 10,13 L 10,17</StreamGeometry>
+  <StreamGeometry x:Key="WindowIcon">M 3,4 L 17,4 17,16 3,16 Z M 3,8 L 17,8</StreamGeometry>
+  <StreamGeometry x:Key="ScrollIcon">M 5,3 L 15,3 15,17 5,17 Z M 10,7 L 10,13 M 7.5,10.5 L 10,13 12.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="GifIcon">M 3,5 L 17,5 17,15 3,15 Z M 8.5,7.5 L 12.5,10 8.5,12.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="PlusIcon">M 10,4 L 10,16 M 4,10 L 16,10</StreamGeometry>
 </ResourceDictionary>

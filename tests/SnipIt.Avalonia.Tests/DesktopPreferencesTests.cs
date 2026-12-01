@@ -16,6 +16,7 @@ internal static class DesktopPreferencesTests
         BrokenFiles();
         ThemeSetting();
         WindowStateSettings();
+        ToolKeyConflicts();
         File.Delete(SettingsFile);
     }
 
@@ -48,7 +49,7 @@ internal static class DesktopPreferencesTests
             SaveDirectory = Path.Combine(DesktopPreferences.Storage, "pictures"), SaveFormat = "jpg",
             OverlayShade = 40, GifFramesPerSecond = 15
         };
-        saved.ToolKeys[EditorTool.Rectangle] = Key.F;
+        saved.ToolKeys[EditorTool.Rectangle] = Key.K;
         saved.CaptureKeys[CaptureMode.Region] = "Ctrl+Alt+X";
         saved.Save();
 
@@ -59,7 +60,7 @@ internal static class DesktopPreferencesTests
         Check.That(loaded.SilentCapture && !loaded.CaptureHistory && !loaded.FitToWindow && loaded.KoreanInterface
             && loaded.SaveDirectory == saved.SaveDirectory && loaded.SaveFormat == "jpg" && loaded.OverlayShade == 40
             && loaded.GifFramesPerSecond == 15, "Preferences: scalar settings round-trip");
-        Check.That(loaded.ToolKeys[EditorTool.Rectangle] == Key.F && loaded.ToolKeys[EditorTool.Arrow] == Key.A
+        Check.That(loaded.ToolKeys[EditorTool.Rectangle] == Key.K && loaded.ToolKeys[EditorTool.Arrow] == Key.A
             && loaded.CaptureKeys[CaptureMode.Region] == "Ctrl+Alt+X" && loaded.CaptureKeys[CaptureMode.Desktop] == "PrintScreen",
             "Preferences: key maps round-trip");
 
@@ -79,9 +80,9 @@ internal static class DesktopPreferencesTests
             "Partial file: missing key maps use defaults");
 
         // Key values are stored as numbers (no string enum converter).
-        WriteSettings("""{"ToolKeys":{"Rectangle":""" + (int)Key.F + """},"CaptureKeys":{"Region":"Ctrl+Q"}}""");
+        WriteSettings("""{"ToolKeys":{"Rectangle":""" + (int)Key.K + """},"CaptureKeys":{"Region":"Ctrl+Q"}}""");
         loaded = DesktopPreferences.Load();
-        Check.That(loaded.ToolKeys[EditorTool.Rectangle] == Key.F && loaded.ToolKeys[EditorTool.Arrow] == Key.A
+        Check.That(loaded.ToolKeys[EditorTool.Rectangle] == Key.K && loaded.ToolKeys[EditorTool.Arrow] == Key.A
             && loaded.CaptureKeys[CaptureMode.Region] == "Ctrl+Q" && loaded.CaptureKeys[CaptureMode.Window] == "Alt+PrintScreen",
             "Partial file: a partial key map is merged over defaults");
 
@@ -99,7 +100,7 @@ internal static class DesktopPreferencesTests
             ("", "empty file"),
             ("null", "JSON null"),
             ("""{"OverlayShade":"abc"}""", "wrong value type"),
-            ("""{"ToolKeys":{"NoSuchTool":""" + (int)Key.F + "}}", "unknown tool name"),
+            ("""{"ToolKeys":{"NoSuchTool":""" + (int)Key.K + "}}", "unknown tool name"),
             ("""{"ToolKeys":{"Rectangle":"F"}}""", "key stored as a string")
         })
         {
@@ -160,5 +161,48 @@ internal static class DesktopPreferencesTests
         loaded = DesktopPreferences.Load();
         Check.That(loaded.WindowX == 10 && loaded.WindowY is null && !Enum.IsDefined(loaded.LastTool),
             "Window state: an undefined LastTool number loads (so the editor must validate it) and a lone X stays alone");
+    }
+
+    private static Dictionary<EditorTool, Key> LoadKeys(string keys)
+    {
+        WriteSettings("{\"ToolKeys\":{" + keys + "}}");
+        return DesktopPreferences.Load().ToolKeys;
+    }
+
+    private static string Entry(EditorTool tool, Key key) => $"\"{tool}\":{(int)key}";
+
+    // F is reserved for the film strip; a key chosen by the user beats a default that merely collides with it.
+    private static void ToolKeyConflicts()
+    {
+        var defaults = new DesktopPreferences().ToolKeys;
+        WriteSettings("{}");
+        Check.That(DesktopPreferences.Load().ToolKeys.All(pair => defaults[pair.Key] == pair.Value),
+            "Tool keys: the defaults are untouched by the conflict rules");
+        Check.That(defaults.Values.Distinct().Count() == defaults.Count && !defaults.ContainsValue(Key.F), "Tool keys: the defaults have no duplicates and no F");
+
+        var keys = LoadKeys(Entry(EditorTool.Rectangle, Key.F));
+        Check.That(keys[EditorTool.Rectangle] == Key.R && !keys.ContainsValue(Key.F), "Tool keys: a stored F is replaced by the tool default");
+
+        keys = LoadKeys(Entry(EditorTool.Text, Key.N));
+        Check.That(keys[EditorTool.Text] == Key.N && keys[EditorTool.Step] == Key.None,
+            "Tool keys: N chosen for another tool (stored before the number tool existed) beats the number tool default");
+
+        keys = LoadKeys(Entry(EditorTool.Arrow, Key.R));
+        Check.That(keys[EditorTool.Arrow] == Key.R && keys[EditorTool.Rectangle] == Key.None,
+            "Tool keys: a chosen key beats another tool default, which becomes none when its key is taken");
+
+        keys = LoadKeys(Entry(EditorTool.Line, Key.Q) + "," + Entry(EditorTool.Ellipse, Key.Q));
+        Check.That(keys[EditorTool.Line] == Key.Q && keys[EditorTool.Ellipse] == Key.E,
+            "Tool keys: of two chosen duplicates the first tool keeps the key and the other gets its default back");
+
+        keys = LoadKeys(Entry(EditorTool.Rectangle, Key.A) + "," + Entry(EditorTool.Arrow, Key.R));
+        Check.That(keys[EditorTool.Rectangle] == Key.A && keys[EditorTool.Arrow] == Key.R, "Tool keys: swapped keys without a conflict stay as chosen");
+
+        keys = LoadKeys(Entry(EditorTool.Blur, Key.None) + "," + Entry(EditorTool.Mosaic, Key.None));
+        Check.That(keys[EditorTool.Blur] == Key.None && keys[EditorTool.Mosaic] == Key.None, "Tool keys: several tools without a key are not conflicts");
+
+        keys = LoadKeys(Entry(EditorTool.Rectangle, Key.F) + "," + Entry(EditorTool.Arrow, Key.R));
+        Check.That(keys[EditorTool.Arrow] == Key.R && keys[EditorTool.Rectangle] == Key.None && !keys.ContainsValue(Key.F),
+            "Tool keys: a replaced F default that is taken by a chosen key leaves the tool without a key");
     }
 }

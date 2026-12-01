@@ -59,6 +59,19 @@ internal sealed partial class EditorWindow
         ShowImage(data.ToArray());
     }
 
+    private async Task OpenSaveFolderAsync()
+    {
+        var directory = string.IsNullOrWhiteSpace(preferences.SaveDirectory)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : preferences.SaveDirectory;
+        if (!Directory.Exists(directory))
+        {
+            SetStatus("The save folder does not exist yet.");
+            return;
+        }
+        if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)))
+            SetStatus("Could not open the save folder.");
+    }
+
     private Task SaveAsync() => SaveImageAsync(Surface.Document!.Export(Surface.ExportRegion));
 
     private async Task SaveImageAsync(byte[] png, bool directly = false)
@@ -107,28 +120,51 @@ internal sealed partial class EditorWindow
 
     private async Task CopyAsync()
     {
+        autoCopy.Cancel();
         await CopyImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+        MarkClipboardBaseline();
+        SetClipboardStatus(ClipboardState.UpToDate);
         SetStatus("Copied to clipboard.");
     }
 
-    private async Task CopyImageAsync(byte[] bytes)
+    // Tests replace this to run without a system clipboard.
+    internal Func<byte[], Task>? ClipboardWriter { get; set; }
+
+    // A canceled copy (an automatic one that a newer edit replaced) gives up while waiting and again once it has the gate.
+    private async Task CopyImageAsync(byte[] bytes, CancellationToken cancellation = default)
     {
-        var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
-        using var stream = new MemoryStream(bytes);
-        // The clipboard may request the image after SetBitmapAsync has completed.
-        var bitmap = new Bitmap(stream);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(closing.Token, cancellation);
+        // Manual and automatic copies can overlap; the last one to start must also be the last one on the clipboard.
+        await clipboardGate.WaitAsync(linked.Token);
         try
         {
-            await clipboard.SetBitmapAsync(bitmap);
+            linked.Token.ThrowIfCancellationRequested();
+            if (ClipboardWriter is { } writer)
+            {
+                await writer(bytes);
+                return;
+            }
+            var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
+            using var stream = new MemoryStream(bytes);
+            // The clipboard may request the image after SetBitmapAsync has completed.
+            var bitmap = new Bitmap(stream);
+            try
+            {
+                await clipboard.SetBitmapAsync(bitmap);
+            }
+            catch
+            {
+                bitmap.Dispose();
+                throw;
+            }
+            clipboardBitmap?.Dispose();
+            clipboardBitmap = bitmap;
+            await clipboard.FlushAsync();
         }
-        catch
+        finally
         {
-            bitmap.Dispose();
-            throw;
+            clipboardGate.Release();
         }
-        clipboardBitmap?.Dispose();
-        clipboardBitmap = bitmap;
-        await clipboard.FlushAsync();
     }
 
     private async Task PasteAsync()

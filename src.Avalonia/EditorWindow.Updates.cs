@@ -29,12 +29,12 @@ internal sealed partial class EditorWindow
                     var release = await new GitHubUpdateClient(UpdateHttp).CheckAsync(CurrentVersion, cancellationToken);
                     if (release is not null)
                     {
-                        UpdatesItem.Header = $"Update available ({release.Tag})";
+                        ShowUpdateAvailable(release.Tag, downloaded: false);
                         if (preferences.AutoDownloadUpdates)
                         {
                             autoDownloadedUpdate = await DownloadUpdateAsync(new GitHubUpdateClient(UpdateHttp), release,
                                 null, cancellationToken);
-                            UpdatesItem.Header = $"Update downloaded ({release.Tag})";
+                            ShowUpdateAvailable(release.Tag, downloaded: true);
                         }
                         break;
                     }
@@ -49,6 +49,13 @@ internal sealed partial class EditorWindow
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally { updateCheckRunning = false; }
+    }
+
+    private void ShowUpdateAvailable(string tag, bool downloaded)
+    {
+        UpdateButton.Content = UiLanguage.Get(downloaded ? "Update ready" : "Update");
+        ToolTip.SetTip(UpdateButton, $"{UiLanguage.Get(downloaded ? "Update downloaded" : "Update available")} ({tag})");
+        UpdateButton.IsVisible = true;
     }
 
     private async Task ShowUpdatesAsync()

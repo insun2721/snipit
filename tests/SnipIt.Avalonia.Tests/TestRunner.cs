@@ -10,11 +10,21 @@ internal static class TestRunner
     private static readonly List<(string Name, Action Body)> suites =
     [
         ("EditorDocument", EditorDocumentTests.Run),
+        ("EditHistory", EditHistoryTests.Run),
         ("Annotation", AnnotationTests.Run),
+        ("StepMarker", StepMarkerTests.Run),
+        ("HitTest", HitTestTests.Run),
+        ("Selection", SelectionTests.Run),
+        ("SelectionDrag", SelectionDragTests.Run),
         ("CaptureHistory", CaptureHistoryTests.Run),
         ("DesktopPreferences", DesktopPreferencesTests.Run),
         ("WindowPlacement", WindowPlacementTests.Run),
         ("Theme", ThemeTests.Run),
+        ("ToolStyle", ToolStyleTests.Run),
+        ("AutoCopy", AutoCopyTests.Run),
+        ("Filmstrip", FilmstripTests.Run),
+        ("Shell", ShellTests.Run),
+        ("ShellScreenshots", ShellScreenshots.Run),
         ("HardcodedColors", HardcodedColorTests.Run),
     ];
 

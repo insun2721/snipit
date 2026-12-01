@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SnipIt.Desktop"
+             x:Class="SnipIt.Desktop.HomeView">
+  <UserControl.Styles>
+    <Style Selector="Button.modeCard">
+      <Setter Property="Width" Value="152" />
+      <Setter Property="Height" Value="122" />
+      <Setter Property="Padding" Value="12,20,12,10" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.modeCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.modeCard:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Button.recentCard">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Height" Value="92" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.recentCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+    <Grid.Background>
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{DynamicResource AccentWashColor}" Offset="0" />
+        <GradientStop Color="{DynamicResource SurfaceSoftColor}" Offset="1" />
+      </LinearGradientBrush>
+    </Grid.Background>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel MaxWidth="820" Margin="24,26,24,24" Spacing="22" HorizontalAlignment="Center">
+        <StackPanel Spacing="8" HorizontalAlignment="Center">
+          <Border Width="60" Height="60" CornerRadius="16" Background="{DynamicResource AccentWashBrush}"
+                  HorizontalAlignment="Center">
+            <Image Source="avares://SnipIt-Avalonia/Assets/brand-icon.png" Width="40" Height="40"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Text="Capture your screen" FontSize="23" FontWeight="SemiBold" TextAlignment="Center"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="Pick a capture mode, or open an image to edit." Classes="muted" TextWrapping="Wrap"
+                     TextAlignment="Center" />
+        </StackPanel>
+        <WrapPanel x:Name="ModeCards" HorizontalAlignment="Center" ItemSpacing="12" LineSpacing="12" />
+        <StackPanel x:Name="RecentSection" Spacing="10" IsVisible="False">
+          <TextBlock Text="Recent captures" FontWeight="SemiBold" />
+          <WrapPanel x:Name="RecentGrid" ItemSpacing="10" LineSpacing="10" />
+        </StackPanel>
+        <TextBlock x:Name="HintText" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -11,6 +11,7 @@ internal sealed partial class EditorWindow
     private WindowState restorableState = WindowState.Normal;
     private bool boundsCapturePending;
     private bool toolRestorePending = true;
+    private bool windowStateUnsaved;
     private EditorTool lastTool;
 
     private void InitializeWindowState()
@@ -74,7 +75,7 @@ internal sealed partial class EditorWindow
         normalSize = ClientSize;
     }
 
-    private void SaveWindowState()
+    internal void SaveWindowState()
     {
         CaptureNormalBounds();
         (int?, int?, double?, double?, bool, bool, EditorTool) Snapshot() => (preferences.WindowX, preferences.WindowY,
@@ -90,11 +91,13 @@ internal sealed partial class EditorWindow
             preferences.WindowHeight = size.Height;
         }
         preferences.WindowMaximized = restorableState == WindowState.Maximized;
-        preferences.HistoryVisible = HistoryRail.IsVisible;
+        preferences.HistoryVisible = Strip.IsExpanded;
         preferences.LastTool = lastTool;
-        // Hiding for a capture or after a canceled close repeats this with unchanged values; skip the disk write.
-        if (Snapshot() != before)
-            SavePreferences();
+        // Hiding for a capture or after a canceled close repeats this with unchanged values; skip the disk write,
+        // unless an earlier write failed and the stored file is still out of date.
+        windowStateUnsaved |= Snapshot() != before;
+        if (windowStateUnsaved)
+            windowStateUnsaved = !SavePreferences();
     }
 
     private void RestoreLastTool()

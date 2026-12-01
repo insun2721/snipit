@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SnipIt.Desktop"
+             x:Class="SnipIt.Desktop.Filmstrip"
+             Focusable="True">
+  <UserControl.Styles>
+    <Style Selector="Button.stripIcon">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.stripIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+    </Style>
+    <Style Selector="Button.stripLink">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.stripLink:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+    </Style>
+    <Style Selector=":is(Border).filmTile">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+    </Style>
+    <Style Selector=":is(Border).filmTile:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+    </Style>
+    <Style Selector=":is(Border).filmTile.marked">
+      <Setter Property="Background" Value="{DynamicResource AccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+    </Style>
+    <Style Selector=":is(Border).filmTile.open">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+    <Grid>
+      <Grid x:Name="ExpandedView" Height="91" ColumnDefinitions="Auto,*">
+        <Grid Margin="12,9,6,8" Width="118" RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Recent captures" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button x:Name="CollapseButton" Grid.Column="1" Classes="stripIcon" AutomationProperties.Name="Hide recent captures">
+              <Path Classes="lineIcon fit" Width="11" Height="11" Data="{DynamicResource ChevronIcon}" />
+            </Button>
+          </Grid>
+          <Button x:Name="ClearButton" Grid.Row="1" Classes="stripLink" Content="Delete all" VerticalAlignment="Bottom"
+                  HorizontalAlignment="Left" IsVisible="False" />
+        </Grid>
+        <Grid Grid.Column="1">
+          <ItemsControl x:Name="Strip" AutomationProperties.Name="Recent captures" Margin="0,8,0,8">
+            <ItemsControl.Template>
+              <ControlTemplate TargetType="ItemsControl">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                  <ItemsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </ScrollViewer>
+              </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <VirtualizingStackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <local:FilmstripTile />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock x:Name="EmptyText" Text="No saved captures." Classes="muted" VerticalAlignment="Center"
+                     IsHitTestVisible="False" />
+        </Grid>
+      </Grid>
+      <Grid x:Name="CollapsedView" Height="31" Margin="12,0,6,0" ColumnDefinitions="Auto,*" IsVisible="False">
+        <Button x:Name="ExpandButton" Classes="stripIcon" AutomationProperties.Name="Show recent captures">
+          <Path Classes="lineIcon fit" Width="11" Height="11" Data="{DynamicResource ChevronIcon}" RenderTransform="rotate(180deg)" />
+        </Button>
+        <TextBlock Grid.Column="1" Text="Recent captures" Classes="muted" FontSize="12" Margin="6,0,0,0"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

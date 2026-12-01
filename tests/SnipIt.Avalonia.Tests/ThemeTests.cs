@@ -20,7 +20,7 @@ internal static class ThemeTests
     [
         "Capture", "Chevron", "Open", "Crop", "Rectangle", "Arrow", "Pencil", "Undo", "Redo", "Copy", "Save",
         "Select", "Line", "Ellipse", "Text", "Highlighter", "Mosaic", "Blur", "Step", "Pin", "Share", "Settings",
-        "History", "Close", "Trash", "Check", "Folder", "Clipboard"
+        "History", "Close", "Trash", "Check", "Folder", "Clipboard", "Desktop", "Window", "Scroll", "Gif", "Plus"
     ];
 
     internal static void Run()
@@ -86,7 +86,7 @@ internal static class ThemeTests
         }
         var path = Path.Combine(RepositoryFiles.Root, "src.Avalonia", "Icons.axaml");
         var declared = Regex.Matches(File.ReadAllText(path), "x:Key=\"(\\w+Icon)\"").Select(m => m.Groups[1].Value).Order().ToArray();
-        Check.That(declared.SequenceEqual(Icons.Select(icon => icon + "Icon").Order()), "Icons: Icons.axaml declares exactly the 28 expected icons");
+        Check.That(declared.SequenceEqual(Icons.Select(icon => icon + "Icon").Order()), "Icons: Icons.axaml declares exactly the expected icons");
     }
 
     private static void ApplyingThemes(Application application)

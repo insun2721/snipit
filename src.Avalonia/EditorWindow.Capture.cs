@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -8,6 +9,65 @@ namespace SnipIt.Desktop;
 
 internal sealed partial class EditorWindow
 {
+    private readonly Dictionary<CaptureMode, Button> modeButtons = [];
+
+    internal CaptureMode LastCaptureMode => platform.CaptureModes.Contains(preferences.LastCaptureMode)
+        ? preferences.LastCaptureMode : CaptureMode.Region;
+
+    internal IReadOnlyList<CaptureMode> VisibleCaptureModes => ModeSegment.IsVisible ? [.. modeButtons.Keys] : [];
+
+    private void InitializeCaptureBar()
+    {
+        var modes = platform.CaptureModes;
+        ModeSegment.IsVisible = modes.Length > 1;
+        if (modes.Length > 1)
+            foreach (var mode in modes)
+            {
+                var label = new TextBlock { Text = UiLanguage.Get(CaptureModeInfo.ShortLabel(mode)), Classes = { "segLabel" },
+                    VerticalAlignment = VerticalAlignment.Center };
+                var button = new Button
+                {
+                    Classes = { "seg" },
+                    Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6,
+                        Children = { UiParts.Icon(CaptureModeInfo.IconKey(mode)), label } }
+                };
+                AutomationProperties.SetName(button, UiLanguage.Get(CaptureModeInfo.Label(mode)));
+                var chosen = mode;
+                button.Click += async (_, _) => await RunCaptureAsync(chosen);
+                modeButtons.Add(mode, button);
+                ModeButtons.Children.Add(button);
+            }
+        CaptureButton.Click += async (_, _) => await RunCaptureAsync(LastCaptureMode);
+        RefreshCaptureBar();
+    }
+
+    private string CaptureShortcut(CaptureMode mode) => platform.Windows
+        ? preferences.CaptureKeys.GetValueOrDefault(mode, "")
+        : mode == CaptureMode.Region ? (platform.MacOS ? "⌘⇧C" : "Ctrl+Shift+C") : "";
+
+    private static string WithShortcut(string text, string shortcut) => shortcut.Length == 0 ? text : $"{text} ({shortcut})";
+
+    private void RefreshCaptureBar()
+    {
+        var last = LastCaptureMode;
+        foreach (var (mode, button) in modeButtons)
+        {
+            button.Classes.Set("last", mode == last);
+            ToolTip.SetTip(button, WithShortcut(UiLanguage.Get(CaptureModeInfo.Label(mode)), CaptureShortcut(mode)));
+        }
+        ToolTip.SetTip(CaptureButton, WithShortcut($"{UiLanguage.Get("Capture")}: {UiLanguage.Get(CaptureModeInfo.Label(last))}",
+            CaptureShortcut(last)));
+    }
+
+    internal void RememberCaptureMode(CaptureMode mode)
+    {
+        if (!platform.CaptureModes.Contains(mode) || preferences.LastCaptureMode == mode)
+            return;
+        preferences.LastCaptureMode = mode;
+        SavePreferences();
+        RefreshCaptureBar();
+    }
+
     internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false)
     {
         if (mode == CaptureMode.LastSilent)
@@ -22,10 +82,21 @@ internal sealed partial class EditorWindow
                 recording.Stop();
                 return Task.CompletedTask;
             }
-            return RunAsync(RecordGifAsync);
+            return RunAsync(async () =>
+            {
+                RememberCaptureMode(mode);
+                await RecordGifAsync();
+            });
         }
-        return RunAsync(() => CaptureAsync(mode, editOnEscape));
+        return RunAsync(async () =>
+        {
+            RememberCaptureMode(mode);
+            await CaptureAsync(mode, editOnEscape);
+        });
     }
+
+    // Tests replace the screen capture so that no real capture starts.
+    internal Func<CaptureMode, Task<byte[]?>>? CaptureSource { get; set; }
 
     private async Task RecordGifAsync()
     {
@@ -101,17 +172,37 @@ internal sealed partial class EditorWindow
         timer.Start();
     }
 
+    // A waiting automatic copy must not land after the capture and overwrite what it puts on the clipboard.
+    // If no capture results, the edit that was waiting is copied after all.
     private async Task CaptureAsync(CaptureMode mode, bool editOnEscape)
+    {
+        var resumeAutoCopy = autoCopy.IsPending;
+        autoCopy.Cancel();
+        var captured = false;
+        try
+        {
+            captured = await CaptureCoreAsync(mode, editOnEscape);
+        }
+        finally
+        {
+            if (resumeAutoCopy && !captured)
+                autoCopy.Notify();
+        }
+    }
+
+    private async Task<bool> CaptureCoreAsync(CaptureMode mode, bool editOnEscape)
     {
         var cancellationToken = closing.Token;
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
         {
             ShowEditor();
             SetStatus("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
-            return;
+            return false;
         }
 
-        var (bytes, forceEditor) = OperatingSystem.IsWindows()
+        var (bytes, forceEditor) = CaptureSource is { } source
+            ? (await source(mode), false)
+            : OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
             : (OperatingSystem.IsMacOS()
                 ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
@@ -120,7 +211,7 @@ internal sealed partial class EditorWindow
         if (bytes is null)
         {
             SetStatus("Capture cancelled.");
-            return;
+            return false;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -139,20 +230,21 @@ internal sealed partial class EditorWindow
             lastSilentHistory = saved;
             await CopyImageAsync(bytes);
             ShowCaptureToast();
-            if (HistoryRail.IsVisible && IsVisible)
-                HistoryPanel.Reload(saved);
-            return;
+            if (IsVisible)
+                RefreshRecents();
+            return true;
         }
         ShowImage(bytes);
-        historyEntry = saved;
+        HistoryEntry = saved;
         ShowEditor();
-        if (HistoryRail.IsVisible)
-            HistoryPanel.Reload(saved);
+        RefreshRecents();
         if (preferences.CopyOnCapture)
         {
             await CopyImageAsync(bytes);
+            SetClipboardStatus(ClipboardState.UpToDate);
             SetStatus("Capture copied to clipboard.");
         }
+        return true;
     }
 
     private async Task<byte[]?> CaptureWithEditorHiddenAsync(

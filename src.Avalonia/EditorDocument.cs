@@ -6,7 +6,11 @@ namespace SnipIt.Desktop;
 
 internal sealed class EditorDocument : IDisposable
 {
-    private readonly record struct Edit(DrawingRectangle Before, DrawingRectangle After, Annotation? Mark);
+    private abstract record Edit;
+    private sealed record InsertEdit(int Index, Annotation Mark) : Edit;
+    private sealed record RemoveEdit(int Index, Annotation Mark) : Edit;
+    private sealed record ReplaceEdit(int Index, Annotation Before, Annotation After) : Edit;
+    private sealed record CropEdit(DrawingRectangle Before, DrawingRectangle After) : Edit;
 
     private readonly SKBitmap pixels;
     private readonly List<Annotation> marks = [];
@@ -19,7 +23,7 @@ internal sealed class EditorDocument : IDisposable
     internal IReadOnlyList<Annotation> Marks => marks;
     internal bool CanUndo => undo.Count > 0;
     internal bool CanRedo => redo.Count > 0;
-    internal bool UseRasterPreview => marks.Any(mark => mark.Effect != EditorTool.None);
+    internal bool UseRasterPreview => marks.Any(mark => mark.Effect is EditorTool.Text or EditorTool.Mosaic or EditorTool.Blur);
     internal Bitmap RasterPreview
     {
         get
@@ -42,7 +46,17 @@ internal sealed class EditorDocument : IDisposable
 
     internal static EditorDocument Open(byte[] data)
     {
-        var pixels = SKBitmap.Decode(data) ?? throw new InvalidDataException("Could not open this image.");
+        SKBitmap? decoded = null;
+        try
+        {
+            if (data is { Length: > 0 })
+                decoded = SKBitmap.Decode(data);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            throw new InvalidDataException("Could not open this image.", exception);
+        }
+        var pixels = decoded ?? throw new InvalidDataException("Could not open this image.");
         try
         {
             using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
@@ -56,23 +70,41 @@ internal sealed class EditorDocument : IDisposable
         }
     }
 
-    internal void Add(Annotation annotation) =>
-        Commit(new Edit(Region, Region, annotation with { Points = [.. annotation.Points] }));
+    internal int IndexOf(Annotation annotation)
+    {
+        for (var index = 0; index < marks.Count; index++)
+            if (ReferenceEquals(marks[index], annotation))
+                return index;
+        return -1;
+    }
+
+    internal void Add(Annotation annotation) => Commit(new InsertEdit(marks.Count, Copy(annotation)));
+
+    internal void RemoveAt(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, marks.Count);
+        Commit(new RemoveEdit(index, marks[index]));
+    }
+
+    internal void Replace(int index, Annotation annotation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, marks.Count);
+        Commit(new ReplaceEdit(index, marks[index], Copy(annotation)));
+    }
 
     internal void Crop(DrawingRectangle region)
     {
         if (region != Region)
-            Commit(new Edit(Region, region, null));
+            Commit(new CropEdit(Region, region));
     }
 
     internal bool Undo()
     {
         if (!undo.TryPop(out var edit))
             return false;
-        if (edit.Mark is not null)
-            marks.RemoveAt(marks.Count - 1);
-        InvalidatePreview();
-        Region = edit.Before;
+        Apply(edit, forward: false);
         redo.Push(edit);
         return true;
     }
@@ -81,23 +113,32 @@ internal sealed class EditorDocument : IDisposable
     {
         if (!redo.TryPop(out var edit))
             return false;
-        Apply(edit);
+        Apply(edit, forward: true);
+        undo.Push(edit);
         return true;
     }
+
+    private static Annotation Copy(Annotation annotation) => annotation with { Points = [.. annotation.Points] };
 
     private void Commit(Edit edit)
     {
         redo.Clear();
-        Apply(edit);
+        Apply(edit, forward: true);
+        undo.Push(edit);
     }
 
-    private void Apply(Edit edit)
+    private void Apply(Edit edit, bool forward)
     {
-        if (edit.Mark is { } annotation)
-            marks.Add(annotation);
-        Region = edit.After;
+        switch (edit)
+        {
+            case InsertEdit insert when forward: marks.Insert(insert.Index, insert.Mark); break;
+            case InsertEdit insert: marks.RemoveAt(insert.Index); break;
+            case RemoveEdit remove when forward: marks.RemoveAt(remove.Index); break;
+            case RemoveEdit remove: marks.Insert(remove.Index, remove.Mark); break;
+            case ReplaceEdit replace: marks[replace.Index] = forward ? replace.After : replace.Before; break;
+            case CropEdit crop: Region = forward ? crop.After : crop.Before; break;
+        }
         InvalidatePreview();
-        undo.Push(edit);
     }
 
     internal byte[] Export(DrawingRectangle region)
@@ -117,12 +158,21 @@ internal sealed class EditorDocument : IDisposable
         return encoded.ToArray();
     }
 
-    private SKBitmap RenderPixels(DrawingRectangle region)
+    // Full-size raster of the document without one annotation; the caller owns and disposes the bitmap.
+    internal Bitmap CreateRasterPreviewWithout(Annotation skipped)
+    {
+        using var rendered = RenderPixels(new DrawingRectangle(0, 0, pixels.Width, pixels.Height), skipped);
+        using var encoded = rendered.Encode(SKEncodedImageFormat.Png, 100);
+        using var stream = encoded.AsStream();
+        return new Bitmap(stream);
+    }
+
+    private SKBitmap RenderPixels(DrawingRectangle region, Annotation? skipped = null)
     {
         var result = new SKBitmap(region.Width, region.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
         try
         {
-            DrawInto(result, region);
+            DrawInto(result, region, skipped);
             return result;
         }
         catch
@@ -132,7 +182,7 @@ internal sealed class EditorDocument : IDisposable
         }
     }
 
-    private void DrawInto(SKBitmap result, DrawingRectangle region)
+    private void DrawInto(SKBitmap result, DrawingRectangle region, Annotation? skipped = null)
     {
         using (var canvas = new SKCanvas(result))
         using (var paint = new SKPaint
@@ -148,21 +198,21 @@ internal sealed class EditorDocument : IDisposable
             canvas.DrawBitmap(pixels, 0, 0);
             foreach (var mark in marks)
             {
+                if (ReferenceEquals(mark, skipped))
+                    continue;
                 var points = mark.Points;
                 if (mark.Effect == EditorTool.Text)
                 {
-                    var text = mark.Text!;
-                    var sample = text.EnumerateRunes().FirstOrDefault(rune => rune.Value > 127);
-                    using var style = new SKFontStyle(mark.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                        SKFontStyleWidth.Normal, mark.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-                    using var preferred = SKFontManager.Default.MatchFamily(mark.FontFamily, style);
-                    using var fallback = sample.Value != 0 && (preferred is null || preferred.GetGlyph(sample.Value) == 0)
-                        ? SKFontManager.Default.MatchCharacter(sample.Value) : null;
-                    using var font = new SKFont(fallback ?? preferred ?? SKTypeface.Default, mark.StrokeWidth);
+                    using var font = AnnotationFont.Create(mark);
                     paint.Color = new SKColor(mark.Color.R, mark.Color.G, mark.Color.B, mark.Color.A);
                     paint.IsStroke = false;
-                    canvas.DrawText(text, points[0].X, points[0].Y + mark.StrokeWidth, SKTextAlign.Left, font, paint);
+                    canvas.DrawText(mark.Text!, points[0].X, points[0].Y + mark.StrokeWidth, SKTextAlign.Left, font.Font, paint);
                     paint.IsStroke = true;
+                    continue;
+                }
+                if (mark.Effect == EditorTool.Step)
+                {
+                    DrawStep(canvas, paint, mark);
                     continue;
                 }
                 if (mark.Effect is EditorTool.Mosaic or EditorTool.Blur)
@@ -182,6 +232,27 @@ internal sealed class EditorDocument : IDisposable
             }
             canvas.Flush();
         }
+    }
+
+    private static void DrawStep(SKCanvas canvas, SKPaint paint, Annotation mark)
+    {
+        var center = mark.Points[0];
+        var diameter = AnnotationGeometry.StepDiameter(mark.StrokeWidth);
+        var text = mark.Text ?? "";
+        var digits = AnnotationGeometry.StepTextColor(mark.Color);
+        paint.IsStroke = false;
+        paint.Color = new SKColor(mark.Color.R, mark.Color.G, mark.Color.B, mark.Color.A);
+        canvas.DrawCircle(center.X, center.Y, diameter / 2, paint);
+
+        using var font = new SKFont(AnnotationGeometry.StepTypeface, AnnotationGeometry.StepFontSize(diameter, text));
+        using var outline = font.GetTextPath(text, new SKPoint(0, 0));
+        if (outline is not null && !outline.Bounds.IsEmpty)
+        {
+            outline.Offset(center.X - outline.Bounds.MidX, center.Y - outline.Bounds.MidY);
+            paint.Color = new SKColor(digits.R, digits.G, digits.B, 255);
+            canvas.DrawPath(outline, paint);
+        }
+        paint.IsStroke = true;
     }
 
     private static void ApplyEffect(SKCanvas canvas, SKBitmap rendered, DrawingRectangle renderedRegion, Annotation mark)

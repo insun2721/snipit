@@ -20,7 +20,7 @@ internal sealed partial class EditorWindow
         TextSizePicker.ItemsSource = new[] { 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96, 120, 144, 180, 240 };
         TextSizePicker.SelectedItem = 28;
         TextFontPicker.SelectionChanged += (_, _) => ApplyInlineTextStyle();
-        TextSizePicker.SelectionChanged += (_, _) => UpdateInlineTextPosition();
+        TextSizePicker.SelectionChanged += (_, _) => OnTextSizeChanged();
         TextBoldButton.Click += (_, _) => ApplyInlineTextStyle();
         TextItalicButton.Click += (_, _) => ApplyInlineTextStyle();
         InlineTextInput.PlaceholderText = UiLanguage.Get("Enter text");

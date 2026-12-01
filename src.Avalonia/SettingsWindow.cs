@@ -10,6 +10,10 @@ namespace SnipIt.Desktop;
 internal sealed class SettingsWindow : Window
 {
     internal ComboBox ThemePicker { get; }
+    internal CheckBox AutoCopyBox { get; }
+    internal bool CheckUpdatesRequested { get; private set; }
+    private Func<string?> getStatus = () => null;
+    internal string? StatusMessage => getStatus();
 
     internal SettingsWindow(DesktopPreferences preferences)
     {
@@ -24,6 +28,8 @@ internal sealed class SettingsWindow : Window
         var history = Check("Keep capture history", preferences.CaptureHistory);
         var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
         var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
+        var editCopy = Check("Update the clipboard after each edit", preferences.AutoCopyEdits);
+        AutoCopyBox = editCopy;
         var sound = Check("Play a capture sound (Windows)", preferences.PlayCaptureSound);
         var startInTray = Check("Start in tray", preferences.StartInTray);
         var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
@@ -60,7 +66,7 @@ internal sealed class SettingsWindow : Window
         var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { silent, silentSave, autoCopy, history, cursor, sound, startInTray, runAtLogin,
+        foreach (var control in new Control[] { silent, silentSave, autoCopy, editCopy, history, cursor, sound, startInTray, runAtLogin,
             fit, updates, autoDownload, Label("Interface language (restart required)"), language, Label("Theme"), theme,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
             Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
@@ -84,14 +90,15 @@ internal sealed class SettingsWindow : Window
         foreach (var (tool, key) in preferences.ToolKeys)
         {
             var input = new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1 };
-            options.Children.Add(Setting(tool.ToString(), input));
+            options.Children.Add(Setting(tool == EditorTool.None ? "Select" : tool.ToString(), input));
             toolKeys.Add(tool, input);
         }
 
         var save = new Button { Content = "Apply", IsDefault = true };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var checkNow = new Button { Content = "Check for updates", IsVisible = OperatingSystem.IsWindows() };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel, checkNow } };
         var scroll = new ScrollViewer { Content = options, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 10,
             RowDefinitions = new RowDefinitions("*,Auto,Auto"), Children = { scroll, status, actions } };
@@ -100,7 +107,8 @@ internal sealed class SettingsWindow : Window
         Content = layout;
         UiLanguage.Apply(this);
         cancel.Click += (_, _) => Close(false);
-        save.Click += (_, _) =>
+        // Validates and stores every value; Apply and "Check for updates" both go through it, so neither drops changes.
+        bool TryApply()
         {
             var seen = new HashSet<Key>();
             var keys = new Dictionary<EditorTool, Key>();
@@ -109,11 +117,16 @@ internal sealed class SettingsWindow : Window
                 var letter = box.Text?.Trim().ToUpperInvariant();
                 if (string.IsNullOrEmpty(letter))
                     keys.Add(tool, Key.None);
+                else if (letter == "F")
+                {
+                    status.Text = UiLanguage.Get("F is reserved for showing or hiding recent captures.");
+                    return false;
+                }
                 else if (letter.Length != 1 || letter[0] is < 'A' or > 'Z' ||
                     !Enum.TryParse<Key>(letter, out var key) || !seen.Add(key))
                 {
                     status.Text = "Assign a different letter to each editor shortcut.";
-                    return;
+                    return false;
                 }
                 else
                     keys.Add(tool, key);
@@ -128,7 +141,7 @@ internal sealed class SettingsWindow : Window
                     !captureGestures.Add(gesture!)))
                 {
                     status.Text = "Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.";
-                    return;
+                    return false;
                 }
                 captures[mode] = binding;
             }
@@ -138,6 +151,7 @@ internal sealed class SettingsWindow : Window
             preferences.CaptureHistory = history.IsChecked == true;
             preferences.IncludeCursor = cursor.IsChecked == true;
             preferences.CopyOnCapture = autoCopy.IsChecked == true;
+            preferences.AutoCopyEdits = editCopy.IsChecked == true;
             preferences.PlayCaptureSound = sound.IsChecked == true;
             preferences.StartInTray = startInTray.IsChecked == true;
             preferences.RunAtLogin = runAtLogin.IsChecked == true;
@@ -155,8 +169,23 @@ internal sealed class SettingsWindow : Window
             preferences.SkipDuplicateGifFrames = skip.IsChecked == true;
             preferences.ToolKeys = keys;
             preferences.CaptureKeys = captures;
+            status.Text = "";
+            return true;
+        }
+
+        save.Click += (_, _) =>
+        {
+            if (TryApply())
+                Close(true);
+        };
+        checkNow.Click += (_, _) =>
+        {
+            if (!TryApply())
+                return;
+            CheckUpdatesRequested = true;
             Close(true);
         };
+        getStatus = () => status.Text;
     }
 
     private static TextBlock Label(string text, bool heading = false) =>

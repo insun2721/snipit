@@ -41,7 +41,7 @@ internal static class EditorDocumentTests
         Check.That(!document.CanUndo && !document.CanRedo && document.Marks.Count == 0, "Open: no edit history");
         Check.That(!document.UseRasterPreview, "Open: vector preview is enough without effects");
         Check.That(PixelAt(document.Export(document.Region), 5, 5) == White, "Open: unedited export keeps source pixels");
-        Check.Throws<Exception>(() => EditorDocument.Open([1, 2, 3, 4]), "Open: invalid bytes are rejected");
+        Check.Throws<InvalidDataException>(() => EditorDocument.Open([1, 2, 3, 4]), "Open: invalid bytes are rejected");
     }
 
     private static void AddUndoRedo()
