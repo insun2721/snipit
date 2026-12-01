@@ -77,6 +77,8 @@ public static partial class NativeMethods
         DWMWCP_ROUNDSMALL = 3
     }
 
+    internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+    internal const int DWMWA_CLOAK = 13;
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_MICA_EFFECT = 1029;
@@ -96,6 +98,9 @@ public static partial class NativeMethods
 
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [LibraryImport("dwmapi.dll")]
+    internal static partial int DwmFlush();
 
     /// <summary>
     /// Apply Windows 11 rounded corners to a window

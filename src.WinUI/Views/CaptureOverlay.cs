@@ -151,7 +151,6 @@ internal sealed class CaptureOverlay:Window
   Closed+=(_,_)=>{closed=true;captureCursor.Dispose();magnified.Source=null;result.TrySetResult(null);};
   if(AppWindow.Presenter is OverlappedPresenter presenter){presenter.SetBorderAndTitleBar(false,false);presenter.IsAlwaysOnTop=true;presenter.IsResizable=false;}
   NativeMethods.ApplyDarkMode(Ui.Handle(this));
-  AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X,bounds.Y,bounds.Width,bounds.Height));
  }
  private void UpdatePointer(Windows.Foundation.Point point)
  {
@@ -223,7 +222,52 @@ internal sealed class CaptureOverlay:Window
  {
   var preview = await Ui.ImageAsync(image);
   var window = new CaptureOverlay(image, preview, bounds, editOnEscape);
-  window.Activate();
+  await window.ShowWhenReady();
   return await window.result.Task;
+ }
+
+ private async Task ShowWhenReady()
+ {
+  var hwnd = Ui.Handle(this);
+  int enabled = 1;
+  NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_TRANSITIONS_FORCEDISABLED, ref enabled, sizeof(int));
+  var cloaked = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAK, ref enabled, sizeof(int)) == 0;
+  var firstFrame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+  var framesRemaining = 2;
+
+  void OnRendered(object? sender, object args)
+  {
+   if (canvas.IsLoaded && --framesRemaining == 0) firstFrame.TrySetResult();
+  }
+
+  if (cloaked) CompositionTarget.Rendered += OnRendered;
+  try
+  {
+   AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+   Activate();
+   if (cloaked)
+   {
+    await Task.WhenAny(firstFrame.Task, result.Task, Task.Delay(500));
+    if (!closed) NativeMethods.DwmFlush();
+   }
+  }
+  finally
+  {
+   if (cloaked)
+   {
+    CompositionTarget.Rendered -= OnRendered;
+    if (!closed)
+    {
+     int disabled = 0;
+     NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAK, ref disabled, sizeof(int));
+    }
+   }
+  }
+
+  if (!closed)
+  {
+   Activate();
+   input.Focus(FocusState.Programmatic);
+  }
  }
 }
