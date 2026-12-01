@@ -3,13 +3,15 @@
 
 import argparse
 import io
+import json
 import plistlib
+import re
 import struct
 import tarfile
 from pathlib import Path
 
 
-def package(publish: Path, output: Path, arch: str, version: str) -> None:
+def package(publish: Path, output: Path, arch: str, version: str | None) -> None:
     repo = Path(__file__).resolve().parent.parent
     executable = "SnipIt-Avalonia"
     with (publish / executable).open("rb") as launcher:
@@ -17,6 +19,12 @@ def package(publish: Path, output: Path, arch: str, version: str) -> None:
     if magic != 0xFEEDFACF or cpu != {"x64": 0x01000007, "arm64": 0x0100000C}[arch]:
         raise ValueError(f"The launcher is not a macOS {arch} Mach-O executable.")
 
+    dependencies = json.loads((publish / f"{executable}.deps.json").read_text(encoding="utf-8"))
+    entry = next((key for key in dependencies["libraries"] if key.startswith(f"{executable}/")), "")
+    build_version = re.fullmatch(r"(\d+\.\d+\.\d+)(?:[-+].+)?", entry.partition("/")[2])
+    if build_version is None or version is not None and version != build_version[1]:
+        raise ValueError("The publish directory must contain a matching three-part SnipIt version.")
+    version = build_version[1]
     plist = plistlib.dumps({
         "CFBundleDisplayName": "SnipIt",
         "CFBundleExecutable": executable,
@@ -52,6 +60,6 @@ if __name__ == "__main__":
     parser.add_argument("publish", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", required=True, choices=("x64", "arm64"))
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", help="Verify the version from the published app.")
     args = parser.parse_args()
     package(args.publish, args.output, args.arch, args.version)

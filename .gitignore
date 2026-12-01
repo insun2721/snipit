@@ -55,6 +55,7 @@ crash*.json
 project.lock.json
 project.fragment.lock.json
 artifacts/
+/.snipit-build/
 
 # JetBrains
 *.DotSettings.user
