@@ -18,10 +18,17 @@ internal sealed class SettingsWindow : Window
         Title = UiLanguage.Get("SnipIt settings");
         RequestedThemeVariant = ThemeVariant.Light;
         Background = Brushes.White;
-        Width = 500;
-        Height = 570;
+        Foreground = Brush.Parse("#191F28");
+        FontSize = 13;
+        Width = 520;
+        Height = 640;
+        MinWidth = 420;
+        MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var options = new StackPanel { Spacing = 8 };
+        var windows = OperatingSystem.IsWindows();
+        var options = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 14, 0) };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Danger, IsVisible = false };
+
         var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
         var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
         var history = Check("Keep capture history", preferences.CaptureHistory);
@@ -30,16 +37,14 @@ internal sealed class SettingsWindow : Window
             Minimum = 0, Maximum = int.MaxValue, Value = preferences.HistoryLimit, Increment = 1,
             FormatString = "0", ParsingNumberStyle = NumberStyles.Integer
         };
-        AutomationProperties.SetName(historyLimit, UiLanguage.Get("Maximum history entries"));
         var historyLimitRow = Setting("Maximum history entries", historyLimit);
-        var historyLimitHint = Label("0 keeps all captures. Applying a limit deletes the oldest captures above it.");
-        historyLimitHint.TextWrapping = TextWrapping.Wrap;
+        var historyLimitHint = Hint("0 keeps all captures. Applying a limit deletes the oldest captures above it.");
         historyLimitRow.IsEnabled = historyLimitHint.IsEnabled = preferences.CaptureHistory;
         history.IsCheckedChanged += (_, _) => historyLimitRow.IsEnabled = historyLimitHint.IsEnabled = history.IsChecked == true;
-        var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
+        var cursor = Check("Include the pointer", preferences.IncludeCursor);
         var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
         var autoPin = Check("Pin new captures above other windows", preferences.PinNewCaptures);
-        var sound = Check("Play a capture sound (Windows)", preferences.PlayCaptureSound);
+        var sound = Check("Play a capture sound", preferences.PlayCaptureSound);
         var startInTray = Check("Start in tray", preferences.StartInTray);
         var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
@@ -47,9 +52,9 @@ internal sealed class SettingsWindow : Window
         var autoDownload = Check("Download updates automatically", preferences.AutoDownloadUpdates);
         updates.IsVisible = autoDownload.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
-            SelectedIndex = preferences.KoreanInterface ? 1 : 0 };
-        AutomationProperties.SetName(language, "Interface language");
+            SelectedIndex = preferences.KoreanInterface ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
+        AutomationProperties.SetName(directory, "Save folder");
         var browse = new Button { Content = "Browse…" };
         browse.Click += async (_, _) =>
         {
@@ -63,53 +68,105 @@ internal sealed class SettingsWindow : Window
         var folderRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
             Children = { directory, browse } };
         Grid.SetColumn(browse, 1);
-        var formats = new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat };
-        var shade = new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100) };
+        var formats = new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat,
+            HorizontalAlignment = HorizontalAlignment.Stretch };
+        var shade = new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100),
+            FormatString = "0", ParsingNumberStyle = NumberStyles.Integer };
         var loupe = new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
-            "Bottom right", "Bottom", "Bottom left", "Left" }.Select(UiLanguage.Get).ToArray(), SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) };
-        var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
-        var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
+            "Bottom right", "Bottom", "Bottom left", "Left" }.Select(UiLanguage.Get).ToArray(), SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8),
+            HorizontalAlignment = HorizontalAlignment.Stretch };
+        var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond,
+            HorizontalAlignment = HorizontalAlignment.Stretch };
+        var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180),
+            FormatString = "0", ParsingNumberStyle = NumberStyles.Integer };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { silent, silentSave, autoCopy, autoPin, history, historyLimitRow, historyLimitHint,
-            cursor, sound, startInTray, runAtLogin,
-            fit, updates, autoDownload, Label("Interface language"), language,
-            Label("Save folder"), folderRow, Label("Default output format"), formats,
-            Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
-            Label("GIF frames per second · Windows"), fps, Label("GIF time limit (seconds) · Windows"), duration, skip })
-            options.Children.Add(control);
+
+        // Both names are shown so the language can be found again from either interface.
+        options.Children.Add(Setting("Language · 언어", language));
+        Section(options, "Capture and editing", silent, silentSave, autoCopy, autoPin);
+        if (windows)
+            Add(options, cursor, sound);
+        Add(options, fit);
+        Section(options, "Capture history", history, historyLimitRow, historyLimitHint);
+        Section(options, "Saving", Label("Save folder"), folderRow, Setting("Default output format", formats));
+        // These only take effect on Windows, so other systems do not list them.
+        if (windows)
+        {
+            Section(options, "Area selection", Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe));
+            Section(options, "GIF recording", Setting("GIF frames per second", fps),
+                Setting("GIF time limit (seconds)", duration), skip);
+        }
+        Section(options, "Startup and updates", startInTray);
+        if (windows)
+            Add(options, runAtLogin);
+        Add(options, updates, autoDownload);
 
         var captureKeys = new Dictionary<CaptureMode, TextBox>();
-        if (OperatingSystem.IsWindows())
+        if (windows)
         {
-            options.Children.Add(Label("Global capture shortcuts", heading: true));
+            Section(options, "Global capture shortcuts", Hint("Click a box and press the keys to use. Backspace clears it."));
             foreach (var (mode, binding) in preferences.CaptureKeys)
             {
-                var input = new TextBox { Text = binding };
-                options.Children.Add(Setting(mode.ToString(), input));
+                var input = ShortcutBox(binding, () => Report(null), () => Report("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."));
+                options.Children.Add(Setting(EditorWindow.CaptureModeLabel(mode), input));
                 captureKeys.Add(mode, input);
             }
         }
 
-        options.Children.Add(Label("Editor shortcuts · use a letter or leave blank", heading: true));
+        Section(options, "Editor tool shortcuts", Hint("One letter per tool. Leave blank for no shortcut."));
         var toolKeys = new Dictionary<EditorTool, TextBox>();
         foreach (var (tool, key) in preferences.ToolKeys)
         {
-            var input = new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1 };
-            options.Children.Add(Setting(tool.ToString(), input));
+            var input = new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1,
+                HorizontalContentAlignment = HorizontalAlignment.Center };
+            input.TextChanged += (_, _) =>
+            {
+                if (input.Text is { Length: > 0 } text && text != text.ToUpperInvariant())
+                    input.Text = text.ToUpperInvariant();
+            };
+            options.Children.Add(Setting(EditorWindow.ToolLabel(tool), input, 64));
             toolKeys.Add(tool, input);
         }
 
-        var save = new Button { Content = "Apply", IsDefault = true };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } };
+        var save = new Button { Content = "Apply", IsDefault = true, Classes = { "primary" }, MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center };
+        var accent = Brush.Parse("#1B64DA");
+        Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary"))
+        {
+            Setters = { new Setter(BackgroundProperty, accent), new Setter(ForegroundProperty, Brushes.White),
+                new Setter(FontWeightProperty, FontWeight.SemiBold) }
+        });
+        foreach (var (state, color) in new[] { (":pointerover", "#1556BF"), (":pressed", "#104699") })
+            Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary").Class(state).Template()
+                .OfType<Avalonia.Controls.Presenters.ContentPresenter>())
+            {
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Brush.Parse(color)),
+                    new Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, Brushes.White) }
+            });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right, Children = { save, cancel } };
         var scroll = new ScrollViewer { Content = options, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        var layout = new Grid { Margin = new Thickness(16), RowSpacing = 10,
+        var layout = new Grid { Margin = new Thickness(18, 16, 4, 14), RowSpacing = 10,
             RowDefinitions = new RowDefinitions("*,Auto,Auto"), Children = { scroll, status, actions } };
+        status.Margin = actions.Margin = new Thickness(0, 0, 14, 0);
         Grid.SetRow(status, 1);
         Grid.SetRow(actions, 2);
         Content = layout;
         UiLanguage.Apply(this);
+
+        void Report(string? problem, Control? source = null)
+        {
+            status.Text = problem is null ? "" : UiLanguage.Get(problem);
+            status.IsVisible = problem is not null;
+            if (source is not null)
+            {
+                source.BringIntoView();
+                source.Focus();
+            }
+        }
+
         cancel.Click += (_, _) => Close(false);
         save.Click += (_, _) =>
         {
@@ -123,7 +180,7 @@ internal sealed class SettingsWindow : Window
                 else if (letter.Length != 1 || letter[0] is < 'A' or > 'Z' ||
                     !Enum.TryParse<Key>(letter, out var key) || !seen.Add(key))
                 {
-                    status.Text = UiLanguage.Get("Assign a different letter to each editor shortcut.");
+                    Report("Assign a different letter to each editor shortcut.", box);
                     return;
                 }
                 else
@@ -138,7 +195,7 @@ internal sealed class SettingsWindow : Window
                 if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
                     !captureGestures.Add(gesture!)))
                 {
-                    status.Text = UiLanguage.Get("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.");
+                    Report("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.", box);
                     return;
                 }
                 captures[mode] = binding;
@@ -171,16 +228,74 @@ internal sealed class SettingsWindow : Window
         };
     }
 
-    private static TextBlock Label(string text, bool heading = false) =>
-        new() { Text = text, FontWeight = heading ? FontWeight.SemiBold : FontWeight.Normal,
-            Margin = heading ? new Thickness(0, 12, 0, 0) : default };
+    private static readonly IBrush Danger = Brush.Parse("#B52E40");
+    private static readonly IBrush Muted = Brush.Parse("#586575");
+
+    private static TextBlock Label(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center,
+        TextWrapping = TextWrapping.Wrap };
+
+    private static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
+        Foreground = Muted, FontSize = 12 };
 
     private static CheckBox Check(string label, bool enabled) => new() { Content = label, IsChecked = enabled };
 
-    private static Grid Setting(string label, Control editor)
+    private static void Add(StackPanel options, params Control[] controls) => options.Children.AddRange(controls);
+
+    private static void Section(StackPanel options, string title, params Control[] controls)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,180"), Children = { Label(label), editor } };
+        options.Children.Add(new Border { Height = 1, Background = Brush.Parse("#E0E7F0"), Margin = new Thickness(0, 8, 0, 0) });
+        options.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14,
+            Margin = new Thickness(0, 4, 0, 2) });
+        Add(options, controls);
+    }
+
+    private static Grid Setting(string label, Control editor, double width = 180)
+    {
+        AutomationProperties.SetName(editor, label);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
+            Children = { Label(label), editor } };
+        editor.Width = width;
         Grid.SetColumn(editor, 1);
         return row;
+    }
+
+    // Records the pressed combination instead of asking for its spelling to be typed.
+    private static TextBox ShortcutBox(string binding, Action accepted, Action rejected)
+    {
+        var box = new TextBox { Text = binding, IsReadOnly = true, PlaceholderText = "Not assigned" };
+        void Record(KeyEventArgs args)
+        {
+            var modifiers = args.KeyModifiers;
+            if (args.Key is Key.Tab || modifiers == KeyModifiers.None && args.Key is Key.Escape or Key.Enter)
+                return;
+            args.Handled = true;
+            if (modifiers == KeyModifiers.None && args.Key is Key.Back or Key.Delete)
+            {
+                box.Text = "";
+                accepted();
+                return;
+            }
+            if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or
+                Key.LWin or Key.RWin or Key.None or Key.System or Key.ImeProcessed)
+                return;
+            var name = (modifiers.HasFlag(KeyModifiers.Control) ? "Ctrl+" : "") + (modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "") +
+                (modifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : "") +
+                (args.Key == Key.PrintScreen ? "PrintScreen" : args.Key.ToString());
+            if (modifiers.HasFlag(KeyModifiers.Meta) || !WindowsCaptureShortcuts.TryParse(name, out _, out _))
+            {
+                rejected();
+                return;
+            }
+            box.Text = name;
+            accepted();
+        }
+        box.AddHandler(KeyDownEvent, (_, args) => Record(args), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // Windows reports PrintScreen only when the key is released.
+        box.AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.PrintScreen)
+                Record(args);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        return box;
     }
 }
