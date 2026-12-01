@@ -1,0 +1,564 @@
+using Avalonia.Automation;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Layout;
+using Avalonia.Threading;
+
+namespace SnipIt.Desktop;
+
+internal sealed partial class EditorWindow : Window
+{
+    private static readonly (string Name, Color Value)[] StrokeColors =
+    [
+        ("Red", Color.FromRgb(234, 49, 64)),
+        ("Blue", Color.FromRgb(27, 100, 218)),
+        ("Green", Color.FromRgb(0, 140, 87)),
+        ("Amber", Color.FromRgb(255, 193, 7)),
+        ("Black", Color.FromRgb(25, 31, 40)),
+        ("White", Colors.White)
+    ];
+    private readonly CancellationTokenSource closing = new();
+    private readonly DesktopPreferences preferences = DesktopPreferences.Load();
+    private readonly Dictionary<EditorTool, ToggleButton> toolButtons = [];
+    private Bitmap? clipboardBitmap;
+    private WindowsCaptureShortcuts? windowsShortcuts;
+    private byte[]? lastSilentCapture;
+    private CaptureHistory.Entry? lastSilentHistory;
+    private CaptureHistory.Entry? historyEntry;
+    private bool initialized;
+    private bool historyDirty;
+    private bool busy;
+    private GifRecordingWindow? recording;
+    private Window? captureToast;
+    internal bool IsBusy => busy;
+    internal bool SilentCapture => preferences.SilentCapture;
+    internal bool StartInTray => preferences.StartInTray;
+    internal event Action? SilentCaptureChanged;
+    internal Action? ExitApplication { get; set; }
+
+    internal EditorWindow(string? initialPath)
+    {
+        UiLanguage.Korean = preferences.KoreanInterface;
+        InitializeComponent();
+        var version = CurrentVersion;
+        Title = $"SnipIt v{version.ToString(version.Revision > 0 ? 4 : 3)}";
+        using (var icon = AssetLoader.Open(new Uri(OperatingSystem.IsWindows()
+            ? "avares://SnipIt-Avalonia/Assets/icon.ico"
+            : "avares://SnipIt-Avalonia/Assets/brand-icon.png")))
+            Icon = new WindowIcon(icon);
+        var captureShortcut = OperatingSystem.IsMacOS() ? "⌘⇧C" : "Ctrl+Shift+C";
+        ToolTip.SetTip(CaptureButton, $"Select an area ({captureShortcut})");
+        ToolTip.SetTip(UndoButton, OperatingSystem.IsMacOS() ? "Undo (⌘Z)" : "Undo (Ctrl+Z)");
+        ToolTip.SetTip(RedoButton, OperatingSystem.IsMacOS() ? "Redo (⌘⇧Z)" : "Redo (Ctrl+Y)");
+        CaptureShortcutLabel.Text = captureShortcut;
+        InitializeStrokeColors();
+        var widths = new[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48 }
+            .Select(pixels => new StrokeWidthOption(pixels)).ToArray();
+        StrokeWidthPicker.ItemsSource = widths;
+        StrokeWidthPicker.SelectedItem = widths.Single(option => option.Pixels == 4);
+        StrokeWidthPicker.SelectionChanged += (_, _) =>
+            Surface.SelectedWidth = StrokeWidthPicker.SelectedItem is StrokeWidthOption option ? option.Pixels : 4;
+        InitializeInlineText();
+        InitializeTools();
+
+        CaptureModesButton.IsVisible = OperatingSystem.IsWindows();
+        CaptureButton.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
+        RegionModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
+        DesktopModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Desktop);
+        WindowModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Window);
+        GifModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Gif);
+        ScrollingModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Scrolling);
+        OpenButton.Click += async (_, _) => await RunAsync(OpenAsync);
+        UndoButton.Click += (_, _) => StepHistory(redo: false);
+        RedoButton.Click += (_, _) => StepHistory(redo: true);
+        ApplyCropButton.Click += (_, _) => ApplyCrop();
+        CancelToolButton.Click += (_, _) => SelectTool(EditorTool.None);
+        Surface.RegionChanged += UpdateDimensions;
+        Surface.ZoomChanged += UpdateZoom;
+        Surface.SizeChanged += (_, _) => UpdateZoom();
+        ScalingChanged += (_, _) =>
+        {
+            Surface.InvalidateVisual();
+            UpdateZoom();
+        };
+        Surface.TextRequested += BeginInlineText;
+        Surface.HistoryChanged += () =>
+        {
+            if (historyEntry is not null)
+                historyDirty = true;
+            UpdateButtons();
+        };
+        SizeChanged += (_, e) =>
+        {
+            Classes.Set("compact", e.NewSize.Height < 500);
+            Classes.Set("narrow", e.NewSize.Width < 840);
+        };
+        CopyButton.Click += async (_, _) => await RunAsync(CopyAsync);
+        SaveButton.Click += async (_, _) => await RunAsync(SaveAsync);
+        PasteItem.Click += async (_, _) => await RunAsync(PasteAsync);
+        OcrItem.Click += async (_, _) => await RunAsync(RecognizeTextAsync);
+        HistoryItem.Click += (_, _) => SetHistoryVisible(true);
+        HistoryPanel.HideRequested += () => SetHistoryVisible(false);
+        HistoryPanel.OpenRequested += async entry => await OpenHistoryEntryAsync(entry);
+        FitItem.Click += (_, _) => Surface.SetFit(true);
+        ActualSizeItem.Click += (_, _) => Surface.SetFit(false);
+        ZoomFitButton.Click += (_, _) => Surface.SetFit(true);
+        ZoomActualButton.Click += (_, _) => Surface.SetFit(false);
+        ZoomOutButton.Click += (_, _) => Surface.StepZoom(-1);
+        ZoomInButton.Click += (_, _) => Surface.StepZoom(1);
+        SettingsItem.Click += (_, _) => ShowSettings();
+        UpdatesItem.IsVisible = OperatingSystem.IsWindows();
+        UpdatesItem.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
+        Opened += async (_, _) =>
+        {
+            if (initialized)
+                return;
+            initialized = true;
+            if (OperatingSystem.IsLinux())
+                _ = RegisterLinuxShortcutAsync();
+            ApplyPreferences();
+            HistoryPanel.Reload();
+            if (!string.IsNullOrWhiteSpace(initialPath))
+                await RunAsync(async () =>
+                {
+                    ShowImage(await File.ReadAllBytesAsync(initialPath, closing.Token));
+                    historyEntry = CaptureHistory.List().FirstOrDefault(entry => Path.GetFullPath(initialPath) == entry.Path);
+                    if (historyEntry is not null)
+                        HistoryPanel.Reload(historyEntry);
+                });
+        };
+        Closed += (_, _) =>
+        {
+            closing.Cancel();
+            if (OperatingSystem.IsWindows())
+                windowsShortcuts?.Dispose();
+            Surface.Document?.Dispose();
+            closing.Dispose();
+        };
+        Closing += (_, _) =>
+        {
+            FinishInlineText(apply: true);
+            SaveCurrentHistory();
+        };
+        UiLanguage.Apply(this);
+        UpdateButtons();
+    }
+
+    private void InitializeTools()
+    {
+        toolButtons.Add(EditorTool.Crop, CropButton);
+        toolButtons.Add(EditorTool.Rectangle, RectangleButton);
+        toolButtons.Add(EditorTool.Arrow, ArrowButton);
+        toolButtons.Add(EditorTool.Pencil, PencilButton);
+        foreach (var (tool, name, glyph, tile) in new[]
+        {
+            (EditorTool.Line, "Line", "╱", "#E8F2FF"), (EditorTool.Ellipse, "Ellipse", "◯", "#FFF0F2"),
+            (EditorTool.Text, "Text", "T", "#E9F8F2"), (EditorTool.Highlight, "Highlighter", "▰", "#FFF5D6"),
+            (EditorTool.Mosaic, "Mosaic", "▦", "#F3EDFF"), (EditorTool.Blur, "Blur", "◌", "#EBF2FA")
+        })
+        {
+            var icon = new Border
+            {
+                Classes = { "toolTile" }, Background = Brush.Parse(tile),
+                Child = new TextBlock { Text = glyph, FontSize = 18, FontWeight = FontWeight.Medium,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                Children = { icon, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } } };
+            var button = new ToggleButton { Classes = { "action", "tool" }, Content = content };
+            AutomationProperties.SetName(button, name);
+            ExtraTools.Children.Add(button);
+            toolButtons.Add(tool, button);
+        }
+        foreach (var (tool, button) in toolButtons)
+            button.Click += (_, _) => SelectTool(button.IsChecked == true ? tool : EditorTool.None);
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || InlineTextInput.IsKeyboardFocusWithin)
+            return;
+        if (e.Key == Key.Escape && inlineTextPoint is not null)
+        {
+            FinishInlineText(apply: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && !busy && Surface.Tool != EditorTool.None)
+        {
+            SelectTool(EditorTool.None);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && !busy && Surface.Tool == EditorTool.Crop && e.Source is not Button)
+        {
+            ApplyCrop();
+            e.Handled = true;
+        }
+        else if (!OperatingSystem.IsWindows() && e.Key == Key.C &&
+            e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            await RunCaptureAsync(CaptureMode.Region, editOnEscape: true);
+        }
+        else if (!busy && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta &&
+            e.Key is Key.Z or Key.Y)
+        {
+            e.Handled = StepHistory(e.Key == Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        }
+        else if (!busy && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            var action = e.Key switch
+            {
+                Key.C when Surface.Document is not null => CopyAsync,
+                Key.V => PasteAsync,
+                Key.S when Surface.Document is not null => SaveAsync,
+                Key.O => OpenAsync,
+                _ => (Func<Task>?)null
+            };
+            if (action is not null)
+            {
+                e.Handled = true;
+                await RunAsync(action);
+            }
+        }
+        else if (!busy && e.KeyModifiers == KeyModifiers.None && Surface.Document is not null)
+        {
+            foreach (var (tool, key) in preferences.ToolKeys)
+            {
+                if (key != e.Key)
+                    continue;
+                SelectTool(tool);
+                e.Handled = true;
+                break;
+            }
+        }
+    }
+
+    internal void ShowEditor()
+    {
+        if (!IsVisible)
+        {
+            Show();
+            if (HistoryRail.IsVisible)
+                HistoryPanel.Reload(historyEntry);
+        }
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    internal void SetSilentCapture(bool enabled)
+    {
+        preferences.SilentCapture = enabled;
+        SavePreferences();
+        SilentCaptureChanged?.Invoke();
+        SetStatus(enabled ? "Silent capture enabled." : "Silent capture disabled.");
+    }
+
+    internal async Task PasteFromTrayAsync()
+    {
+        ShowEditor();
+        await RunAsync(PasteAsync);
+    }
+
+    internal void OpenLastSilentCapture()
+    {
+        if (lastSilentCapture is not { } data || busy)
+            return;
+        ShowImage(data);
+        historyEntry = lastSilentHistory;
+        ShowEditor();
+        if (HistoryRail.IsVisible)
+            HistoryPanel.Reload(historyEntry);
+    }
+
+    internal async void ShowSettings()
+    {
+        if (busy)
+            return;
+        ShowEditor();
+        await RunAsync(async () =>
+        {
+            var oldLogin = preferences.RunAtLogin;
+            if (!await new SettingsWindow(preferences).ShowDialog<bool>(this))
+                return;
+            if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
+            {
+                try { WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    preferences.RunAtLogin = oldLogin;
+                    SetStatus(exception.Message);
+                }
+            }
+            SavePreferences();
+            ApplyPreferences();
+            SilentCaptureChanged?.Invoke();
+        });
+    }
+
+    private void SetHistoryVisible(bool visible)
+    {
+        if (visible)
+            SaveCurrentHistory();
+        HistoryRail.IsVisible = visible;
+        if (visible)
+            HistoryPanel.Reload();
+    }
+
+    private Task OpenHistoryEntryAsync(CaptureHistory.Entry entry) => RunAsync(async () =>
+    {
+        if (historyEntry?.Path == entry.Path)
+            return;
+        ShowImage(await File.ReadAllBytesAsync(entry.Path, closing.Token));
+        historyEntry = entry;
+    });
+
+    private void SavePreferences()
+    {
+        try { preferences.Save(); }
+        catch (IOException exception) { SetStatus(exception.Message); }
+        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+    }
+
+    private void ApplyPreferences()
+    {
+        Surface.SetFit(preferences.FitToWindow);
+        if (!OperatingSystem.IsWindows())
+            return;
+        if (preferences.CheckUpdates)
+            _ = CheckUpdatesInBackgroundAsync(closing.Token);
+
+        foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem),
+            (CaptureMode.Desktop, DesktopModeItem), (CaptureMode.Window, WindowModeItem), (CaptureMode.Gif, GifModeItem),
+            (CaptureMode.Scrolling, ScrollingModeItem) })
+        {
+            item.InputGesture = WindowsCaptureShortcuts.TryParse(preferences.CaptureKeys[mode], out var gesture, out _)
+                ? gesture : null;
+        }
+        CaptureShortcutLabel.Text = preferences.CaptureKeys[CaptureMode.Region];
+        ToolTip.SetTip(CaptureButton, $"Select an area ({CaptureShortcutLabel.Text})");
+        if (TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
+            return;
+        windowsShortcuts?.Dispose();
+        windowsShortcuts = new WindowsCaptureShortcuts(this, handle.Handle, preferences.CaptureKeys,
+            async mode => await RunCaptureAsync(mode, editOnEscape: true));
+        SetShortcutStatus(windowsShortcuts.Unavailable.Count > 0
+            ? $"Unavailable shortcuts: {string.Join(", ", windowsShortcuts.Unavailable)}."
+            : "");
+    }
+
+    private void SaveCurrentHistory()
+    {
+        if (!historyDirty || !preferences.CaptureHistory || historyEntry is null || Surface.Document is not { } document)
+            return;
+        try
+        {
+            CaptureHistory.Replace(historyEntry, document.Export(document.Region));
+            historyDirty = false;
+            HistoryPanel.RefreshPreview(historyEntry);
+        }
+        catch (IOException exception) { SetStatus(exception.Message); }
+        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+    }
+
+    private void InitializeStrokeColors()
+    {
+        foreach (var (name, color) in StrokeColors)
+        {
+            var button = new ToggleButton
+            {
+                Classes = { "swatch" },
+                IsChecked = color == Surface.SelectedColor,
+                Content = new Border
+                {
+                    Width = 15,
+                    Height = 15,
+                    CornerRadius = new Avalonia.CornerRadius(8),
+                    Background = new SolidColorBrush(color),
+                    BorderThickness = color == Colors.White ? new Thickness(1) : default,
+                    BorderBrush = Brushes.Gray
+                }
+            };
+            ToolTip.SetTip(button, name);
+            AutomationProperties.SetName(button, name);
+            button.Click += (_, _) =>
+            {
+                Surface.SelectedColor = color;
+                ApplyInlineTextStyle();
+                foreach (var item in ColorPalette.Children.OfType<ToggleButton>())
+                    item.IsChecked = item == button;
+            };
+            ColorPalette.Children.Add(button);
+        }
+    }
+
+    private async Task RegisterLinuxShortcutAsync()
+    {
+        try
+        {
+            await LinuxPortal.RunGlobalShortcutAsync(
+                () => Dispatcher.UIThread.Post(async () => await RunCaptureAsync(CaptureMode.Region)), closing.Token);
+            if (!closing.IsCancellationRequested)
+                SetShortcutStatus("Ctrl+Shift+C is available in this window.");
+        }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
+        catch (Exception) when (!closing.IsCancellationRequested)
+        {
+            SetShortcutStatus("Ctrl+Shift+C is available in this window.");
+        }
+    }
+
+    private void SelectTool(EditorTool tool)
+    {
+        if (tool != EditorTool.Text)
+            FinishInlineText(apply: true);
+        Surface.SetTool(tool);
+        UpdateToolOptions();
+        if (tool == EditorTool.Text)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Surface.Tool == EditorTool.Text)
+                    toolButtons[EditorTool.Text].BringIntoView();
+            }, DispatcherPriority.Loaded);
+        SetStatus("");
+    }
+
+    private void ApplyCrop()
+    {
+        Surface.ApplyCrop();
+        UpdateToolOptions();
+        SetStatus("Crop applied.");
+    }
+
+    private bool StepHistory(bool redo)
+    {
+        FinishInlineText(apply: true);
+        if (!Surface.StepHistory(redo))
+            return false;
+        SetStatus(redo ? "Edit reapplied." : "Edit undone.");
+        return true;
+    }
+
+    private void UpdateToolOptions()
+    {
+        var tool = Surface.Tool;
+        foreach (var (mode, button) in toolButtons)
+            button.IsChecked = tool == mode;
+        ToolOptions.IsVisible = tool != EditorTool.None;
+        ApplyCropButton.IsVisible = tool == EditorTool.Crop;
+        ColorOptions.IsVisible = tool is EditorTool.Rectangle or EditorTool.Arrow or EditorTool.Pencil or
+            EditorTool.Line or EditorTool.Ellipse or EditorTool.Text;
+        WidthOptions.IsVisible = tool is EditorTool.Rectangle or EditorTool.Arrow or EditorTool.Pencil or
+            EditorTool.Line or EditorTool.Ellipse or EditorTool.Highlight;
+        TextOptions.IsVisible = tool == EditorTool.Text;
+        if (TextOptions.IsVisible)
+            LoadInlineTextFonts();
+        CancelToolButton.Content = UiLanguage.Get(tool == EditorTool.Crop ? "Cancel" : "Done");
+        ToolHint.Text = UiLanguage.Get(tool switch
+        {
+            EditorTool.Crop => "Drag an edge or corner, or draw a new area.",
+            EditorTool.Rectangle => "Drag diagonally to draw a rectangle.",
+            EditorTool.Arrow => "Drag from the tail to the arrow tip.",
+            EditorTool.Pencil => "Drag on the image to draw.",
+            EditorTool.Line => "Drag between two points.",
+            EditorTool.Ellipse => "Drag to draw an ellipse.",
+            EditorTool.Text => "Click the image to type. Enter applies, Esc cancels.",
+            EditorTool.Highlight => "Drag to highlight. Hold Shift for a horizontal stroke.",
+            EditorTool.Mosaic => "Drag a rectangle to pixelate it.",
+            EditorTool.Blur => "Drag a rectangle to blur it.",
+            _ => ""
+        });
+    }
+
+    private void UpdateDimensions()
+    {
+        var bounds = Surface.ExportRegion;
+        DimensionsText.Text = $"{bounds.Width} × {bounds.Height} px";
+        DimensionsBadge.IsVisible = true;
+        UpdateZoom();
+    }
+
+    private void UpdateZoom()
+    {
+        ZoomPercentText.Text = $"{Surface.ZoomPercent}%";
+        UpdateInlineTextPosition();
+    }
+
+    private void SetStatus(string text)
+    {
+        StatusText.Text = UiLanguage.Get(text);
+        StatusText.IsVisible = text.Length != 0;
+        CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
+    }
+
+    private void SetShortcutStatus(string text)
+    {
+        ShortcutStatus.Text = text;
+        ShortcutStatus.IsVisible = text.Length != 0;
+        CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
+    }
+
+    private void ShowImage(byte[] bytes)
+    {
+        closing.Token.ThrowIfCancellationRequested();
+        var document = EditorDocument.Open(bytes);
+        FinishInlineText(apply: true);
+        SaveCurrentHistory();
+        historyEntry = null;
+        historyDirty = false;
+        var old = Surface.Document;
+        Surface.SetDocument(document);
+        old?.Dispose();
+        EmptyState.IsVisible = false;
+        ZoomBar.IsVisible = true;
+        Surface.SetFit(preferences.FitToWindow);
+        UpdateToolOptions();
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy || closing.IsCancellationRequested)
+            return;
+
+        FinishInlineText(apply: true);
+        busy = true;
+        SetStatus("");
+        UpdateButtons();
+        try
+        {
+            await action();
+        }
+        catch (Exception exception)
+        {
+            if (!closing.IsCancellationRequested)
+                SetStatus(exception.Message);
+        }
+        finally
+        {
+            busy = false;
+            if (!closing.IsCancellationRequested)
+                UpdateButtons();
+        }
+    }
+
+    private void UpdateButtons()
+    {
+        CaptureButton.IsEnabled = CaptureModesButton.IsEnabled = OpenButton.IsEnabled = !busy;
+        HistoryPanel.IsEnabled = !busy;
+        Surface.IsEnabled = ZoomBar.IsEnabled = !busy;
+        var document = Surface.Document;
+        var canEdit = !busy && document is not null;
+        foreach (var button in toolButtons.Values)
+            button.IsEnabled = canEdit;
+        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = OcrItem.IsEnabled =
+            FitItem.IsEnabled = ActualSizeItem.IsEnabled = canEdit;
+        UndoButton.IsEnabled = !busy && document?.CanUndo == true;
+        RedoButton.IsEnabled = !busy && document?.CanRedo == true;
+    }
+}
