@@ -51,6 +51,16 @@ internal sealed class App : Application
         {
             var editor = new EditorWindow(desktop.Args?.FirstOrDefault());
             desktop.MainWindow = editor;
+            editor.Opened += (_, _) =>
+            {
+                if (!OperatingSystem.IsWindows())
+                    PortableUpdateInstaller.ReportStarted();
+            };
+            editor.ExitApplication = () =>
+            {
+                quitting = true;
+                desktop.Shutdown();
+            };
             if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
                 InstallTray(desktop, editor);
             else if (OperatingSystem.IsLinux())
@@ -96,12 +106,7 @@ internal sealed class App : Application
         menu.Items.Add(silent);
         Add("Settings", editor.ShowSettings);
         menu.Items.Add(new NativeMenuItemSeparator());
-        editor.ExitApplication = () =>
-        {
-            quitting = true;
-            desktop.Shutdown();
-        };
-        Add("Exit SnipIt", editor.ExitApplication);
+        Add("Exit SnipIt", () => editor.ExitApplication?.Invoke());
 
         var tray = new TrayIcon { Icon = editor.Icon, ToolTipText = "SnipIt", Menu = menu, IsVisible = true };
         tray.Clicked += (_, _) => editor.ShowEditor();

@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using SnipIt.Services;
 
 namespace SnipIt.Desktop;
 
@@ -41,8 +42,9 @@ internal sealed class SettingsWindow : Window
         var startInTray = Check("Start in tray", preferences.StartInTray);
         var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
-        var updates = Check("Check for Avalonia updates (Windows)", preferences.CheckUpdates);
-        var autoDownload = Check("Download updates automatically (Windows)", preferences.AutoDownloadUpdates);
+        var updates = Check("Check for SnipIt updates", preferences.CheckUpdates);
+        var autoDownload = Check("Download updates automatically", preferences.AutoDownloadUpdates);
+        updates.IsVisible = autoDownload.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
             SelectedIndex = preferences.KoreanInterface ? 1 : 0 };
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };

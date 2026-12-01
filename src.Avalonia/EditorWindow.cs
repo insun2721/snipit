@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using SnipIt.Services;
 
 namespace SnipIt.Desktop;
 
@@ -112,7 +113,7 @@ internal sealed partial class EditorWindow : Window
         ZoomOutButton.Click += (_, _) => Surface.StepZoom(-1);
         ZoomInButton.Click += (_, _) => Surface.StepZoom(1);
         SettingsItem.Click += (_, _) => ShowSettings();
-        UpdatesItem.IsVisible = OperatingSystem.IsWindows();
+        UpdatesItem.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         UpdatesItem.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
         Opened += async (_, _) =>
         {
@@ -344,10 +345,10 @@ internal sealed partial class EditorWindow : Window
     private void ApplyPreferences()
     {
         Surface.SetFit(preferences.FitToWindow);
+        if (preferences.CheckUpdates && GitHubUpdateClient.PlatformAsset is not null)
+            _ = CheckUpdatesInBackgroundAsync(closing.Token);
         if (!OperatingSystem.IsWindows())
             return;
-        if (preferences.CheckUpdates)
-            _ = CheckUpdatesInBackgroundAsync(closing.Token);
 
         foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem),
             (CaptureMode.Desktop, DesktopModeItem), (CaptureMode.Window, WindowModeItem), (CaptureMode.Gif, GifModeItem),

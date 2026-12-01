@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using SnipIt.Services;
 
 namespace SnipIt.Desktop;
@@ -29,12 +30,12 @@ internal sealed partial class EditorWindow
                     var release = await new GitHubUpdateClient(UpdateHttp).CheckAsync(CurrentVersion, cancellationToken);
                     if (release is not null)
                     {
-                        UpdatesItem.Header = $"Update available ({release.Tag})";
+                        UpdatesItem.Header = $"{UiLanguage.Get("Update available")} ({release.Tag})";
                         if (preferences.AutoDownloadUpdates)
                         {
                             autoDownloadedUpdate = await DownloadUpdateAsync(new GitHubUpdateClient(UpdateHttp), release,
                                 null, cancellationToken);
-                            UpdatesItem.Header = $"Update downloaded ({release.Tag})";
+                            UpdatesItem.Header = $"{UiLanguage.Get("Update downloaded")} ({release.Tag})";
                         }
                         break;
                     }
@@ -55,22 +56,23 @@ internal sealed partial class EditorWindow
     {
         var token = closing.Token;
         var client = new GitHubUpdateClient(UpdateHttp);
-        SetStatus("Checking for SnipIt Avalonia updates…");
+        SetStatus("Checking for SnipIt updates…");
         var release = await client.CheckAsync(CurrentVersion, token);
         if (release is null)
         {
-            SetStatus("No newer Avalonia release is available.");
+            SetStatus("SnipIt is up to date.");
             return;
         }
 
         SetStatus("");
         var notes = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            Text = $"SnipIt Avalonia {release.Tag}\n\n{release.Notes}" };
+            Text = $"SnipIt {release.Tag}\n\n{release.Notes}" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var download = new Button { Content = "Download and verify" };
-        var bundled = UpdateInstaller.CanInstall;
+        var bundled = OperatingSystem.IsWindows() ? UpdateInstaller.CanInstall : PortableUpdateInstaller.CanInstall;
         var install = new Button { Content = "Install and restart", IsVisible = bundled, IsEnabled = false };
-        var dialog = new Window { Title = "SnipIt update", Width = 580, Height = 410,
+        var dialog = new Window { Title = UiLanguage.Get("SnipIt update"), Width = 580, Height = 410,
+            RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, install } };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 8,
@@ -78,6 +80,12 @@ internal sealed partial class EditorWindow
         Grid.SetRow(status, 1);
         Grid.SetRow(actions, 2);
         dialog.Content = layout;
+        UiLanguage.Apply(dialog);
+        var installing = false;
+        dialog.Closing += (_, args) => args.Cancel = installing;
+
+        if (Surface.Document?.CanUndo == true && (!preferences.CaptureHistory || historyEntry is null))
+            status.Text = UiLanguage.Get("Save any edits you want to keep before restarting SnipIt.");
 
         var ready = autoDownloadedUpdate is { } cached && cached.Release.Tag == release.Tag && File.Exists(cached.Path)
             ? cached : null;
@@ -85,7 +93,7 @@ internal sealed partial class EditorWindow
         {
             download.IsEnabled = false;
             install.IsEnabled = bundled;
-            status.Text = bundled ? "Download and checksum verified." : $"Verified download at {ready.Path}";
+            status.Text = DownloadStatus(ready, bundled);
         }
         using var dialogClosing = CancellationTokenSource.CreateLinkedTokenSource(token);
         dialog.Closed += (_, _) => dialogClosing.Cancel();
@@ -96,7 +104,7 @@ internal sealed partial class EditorWindow
             {
                 ready = await DownloadUpdateAsync(client, release,
                     new Progress<int>(percent => status.Text = $"Downloading {percent}%"), dialogClosing.Token);
-                status.Text = bundled ? "Download and checksum verified." : $"Verified download at {ready.Path}";
+                status.Text = DownloadStatus(ready, bundled);
                 install.IsEnabled = bundled;
             }
             catch (OperationCanceledException) when (dialogClosing.IsCancellationRequested) { }
@@ -107,15 +115,36 @@ internal sealed partial class EditorWindow
             if (ready is null || ExitApplication is null)
                 return;
             install.IsEnabled = false;
+            installing = true;
+            status.Text = UiLanguage.Get("Preparing the update…");
             try
             {
                 SaveCurrentHistory();
-                await UpdateInstaller.StartHelperAsync(ready);
+                if (OperatingSystem.IsWindows())
+                    await UpdateInstaller.StartHelperAsync(ready);
+                else
+                    await PortableUpdateInstaller.StartHelperAsync(ready, token);
+                installing = false;
                 ExitApplication();
             }
-            catch (Exception exception) { status.Text = exception.Message; install.IsEnabled = true; }
+            catch (Exception exception)
+            {
+                installing = false;
+                status.Text = exception.Message;
+                install.IsEnabled = true;
+            }
         };
         await dialog.ShowDialog(this);
+    }
+
+    private string DownloadStatus(PreparedUpdate update, bool canInstall)
+    {
+        if (!canInstall)
+            return $"{UiLanguage.Get("Verified download:")} {update.Path}";
+        var verified = UiLanguage.Get("Download and checksum verified.");
+        return Surface.Document?.CanUndo == true && (!preferences.CaptureHistory || historyEntry is null)
+            ? $"{verified}\n{UiLanguage.Get("Save any edits you want to keep before restarting SnipIt.")}"
+            : verified;
     }
 
     private static Task<PreparedUpdate> DownloadUpdateAsync(GitHubUpdateClient client, UpdateRelease release,

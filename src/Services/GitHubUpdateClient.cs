@@ -2,6 +2,9 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+#if AVALONIA
+using System.Runtime.InteropServices;
+#endif
 using System.Text.Json;
 
 namespace SnipIt.Services;
@@ -30,6 +33,21 @@ internal sealed class GitHubUpdateClient(HttpClient http)
     private const string CheckUrl = LatestUrl;
 #endif
 
+#if AVALONIA
+    internal static string? PlatformAsset => SelectPlatformAsset(
+        OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), OperatingSystem.IsLinux(),
+        RuntimeInformation.ProcessArchitecture);
+
+    internal static string? SelectPlatformAsset(bool windows, bool mac, bool linux, Architecture architecture)
+    {
+        if (windows && architecture == Architecture.X64) return ExecutableAsset;
+        if (mac && architecture == Architecture.X64) return "SnipIt-macos-x64.tar.gz";
+        if (mac && architecture == Architecture.Arm64) return "SnipIt-Avalonia-macos-arm64.tar.gz";
+        if (linux && architecture == Architecture.X64) return "SnipIt-Avalonia-linux-x64.tar.gz";
+        return null;
+    }
+#endif
+
     internal static Version? ParseVersion(string tag) =>
         Version.TryParse(tag.TrimStart('v', 'V'), out var version) && version.Build >= 0
             ? new Version(version.Major, version.Minor, version.Build, Math.Max(version.Revision, 0)) : null;
@@ -37,31 +55,35 @@ internal sealed class GitHubUpdateClient(HttpClient http)
     internal static UpdateRelease? ParseRelease(string json, Version current, bool allowSameVersion = false)
     {
         using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        return ParseRelease(document.RootElement, current, allowSameVersion, ExecutableAsset);
+    }
+
+    private static UpdateRelease? ParseRelease(JsonElement root, Version current, bool allowSameVersion, string assetName)
+    {
         if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
         var tag = root.GetProperty("tag_name").GetString() ?? "";
         var version = ParseVersion(tag);
         if (version == null || version < current || (version == current && !allowSameVersion)) return null;
         var assets = root.GetProperty("assets").EnumerateArray().ToArray();
-        var exe = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == ExecutableAsset);
+        var package = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == assetName);
         var sums = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == "SHA256SUMS.txt");
-        if (exe.ValueKind == JsonValueKind.Undefined || sums.ValueKind == JsonValueKind.Undefined)
+        if (package.ValueKind == JsonValueKind.Undefined || sums.ValueKind == JsonValueKind.Undefined)
             throw new InvalidDataException("릴리즈에 실행 파일 또는 체크섬 파일이 없습니다.");
-        Uri AssetUri(JsonElement asset)
+        Uri AssetUri(JsonElement asset, string name)
         {
             var uri = new Uri(asset.GetProperty("browser_download_url").GetString()!, UriKind.Absolute);
             var prefix = $"/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/";
             if (uri.Scheme != "https" || uri.Host != "github.com" || !uri.IsDefaultPort ||
                 uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
-                !uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+                uri.AbsolutePath != prefix + Uri.EscapeDataString(name))
                 throw new InvalidDataException("허용되지 않은 업데이트 다운로드 주소입니다.");
             return uri;
         }
-        long size = exe.GetProperty("size").GetInt64();
+        long size = package.GetProperty("size").GetInt64();
         if (size <= 0 || size > MaxDownloadBytes) throw new InvalidDataException("업데이트 파일 크기가 올바르지 않습니다.");
-        string? digest = exe.TryGetProperty("digest", out var value) ? value.GetString() : null;
+        string? digest = package.TryGetProperty("digest", out var value) ? value.GetString() : null;
         return new(version, tag, root.TryGetProperty("body", out var notes) ? notes.GetString() ?? "" : "",
-            AssetUri(exe), AssetUri(sums), size, digest);
+            AssetUri(package, assetName), AssetUri(sums, "SHA256SUMS.txt"), size, digest);
     }
 
     private static HttpRequestMessage Request(string uri)
@@ -74,6 +96,9 @@ internal sealed class GitHubUpdateClient(HttpClient http)
 
     internal async Task<UpdateRelease?> CheckAsync(Version current, CancellationToken token, bool allowSameVersion = false)
     {
+#if AVALONIA
+        if (PlatformAsset is not { } assetName) return null;
+#endif
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         using var request = Request(CheckUrl);
@@ -86,10 +111,12 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         var candidate = document.RootElement.EnumerateArray()
             .Where(release => !release.GetProperty("draft").GetBoolean() && !release.GetProperty("prerelease").GetBoolean())
             .Where(release => release.GetProperty("assets").EnumerateArray()
-                .Any(asset => asset.GetProperty("name").GetString() == ExecutableAsset))
+                .Any(asset => asset.GetProperty("name").GetString() == assetName))
+            .Where(release => release.GetProperty("assets").EnumerateArray()
+                .Any(asset => asset.GetProperty("name").GetString() == "SHA256SUMS.txt"))
             .OrderByDescending(release => ParseVersion(release.GetProperty("tag_name").GetString() ?? ""))
             .FirstOrDefault();
-        return candidate.ValueKind == JsonValueKind.Undefined ? null : ParseRelease(candidate.GetRawText(), current, allowSameVersion);
+        return candidate.ValueKind == JsonValueKind.Undefined ? null : ParseRelease(candidate, current, allowSameVersion, assetName);
 #else
         return ParseRelease(json, current, allowSameVersion);
 #endif
@@ -109,11 +136,13 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         return System.Text.Encoding.UTF8.GetString(output.ToArray());
     }
 
-    internal static string ParseChecksum(string text)
+    internal static string ParseChecksum(string text) => ParseChecksum(text, ExecutableAsset);
+
+    private static string ParseChecksum(string text, string assetName)
     {
         var candidates = text.Split('\n').Select(line => line.Trim().TrimStart('\uFEFF'))
             .Select(line => line.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries))
-            .Where(parts => parts.Length == 2 && parts[1].TrimStart('*') == ExecutableAsset).ToArray();
+            .Where(parts => parts.Length == 2 && parts[1].TrimStart('*') == assetName).ToArray();
         if (candidates.Length != 1 || candidates[0][0].Length != 64 || !candidates[0][0].All(Uri.IsHexDigit))
             throw new InvalidDataException("실행 파일 체크섬이 없거나 올바르지 않습니다.");
         return candidates[0][0].ToLowerInvariant();
@@ -128,12 +157,14 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         using var checksumRequest = Request(release.ChecksumUrl.AbsoluteUri);
         using var checksumResponse = await http.SendAsync(checksumRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         checksumResponse.EnsureSuccessStatusCode();
-        var expected = ParseChecksum(await ReadLimitedText(checksumResponse, 16384, token).ConfigureAwait(false));
+        var assetName = Path.GetFileName(release.DownloadUrl.AbsolutePath);
+        var expected = ParseChecksum(await ReadLimitedText(checksumResponse, 16384, token).ConfigureAwait(false), assetName);
         if (release.Digest != null && !string.Equals(release.Digest, "sha256:" + expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("GitHub 자산과 체크섬 파일이 일치하지 않습니다.");
         Directory.CreateDirectory(directory);
         string partial = System.IO.Path.Combine(directory, "download.part");
-        string ready = System.IO.Path.Combine(directory, "SnipIt.update.exe");
+        string ready = System.IO.Path.Combine(directory, assetName.EndsWith(".tar.gz", StringComparison.Ordinal)
+            ? "SnipIt.update.tar.gz" : "SnipIt.update.exe");
         try
         {
             using var request = Request(release.DownloadUrl.AbsoluteUri);
