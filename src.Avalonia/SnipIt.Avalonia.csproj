@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>SnipIt-Avalonia</AssemblyName>
     <ApplicationIcon>../src/Assets/icon.ico</ApplicationIcon>
-    <Version>2.7.1</Version>
+    <Version>2.7.6</Version>
     <DefineConstants>$(DefineConstants);AVALONIA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
