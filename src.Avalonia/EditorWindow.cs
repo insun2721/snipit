@@ -18,6 +18,9 @@ internal sealed partial class EditorWindow : Window
     private byte[]? lastSilentCapture;
     private CaptureHistory.Entry? lastSilentHistory;
     private CaptureHistory.Entry? historyEntryValue;
+    private CaptureHistory.Entry? loadingEntry;
+    // The .orig.png next to the open entry is the document's own original, so saving need not write it again.
+    private bool historyOriginalReady;
     private bool initialized;
     private bool historyDirty;
     private bool busy;
@@ -35,6 +38,7 @@ internal sealed partial class EditorWindow : Window
         set
         {
             historyEntryValue = value;
+            CaptureHistory.OpenPath = value?.Path;
             Strip.OpenPath = value?.Path;
             UpdateDocumentTitle();
         }
@@ -44,6 +48,8 @@ internal sealed partial class EditorWindow : Window
     {
         UiLanguage.Korean = preferences.KoreanInterface;
         AppTheme.Apply(preferences.Theme);
+        CaptureHistory.Limit = preferences.HistoryLimit;
+        CaptureHistory.Trimmed += OnHistoryTrimmed;
         platform = shellPlatform ?? ShellPlatform.Current;
         InitializeComponent();
         Strip.IsExpanded = preferences.HistoryVisible;
@@ -63,6 +69,7 @@ internal sealed partial class EditorWindow : Window
         InitializeAutoCopy();
         InitializeDrop();
         InitializeAfterCapture();
+        InitializeBeautify();
 
         var command = platform.MacOS ? KeyModifiers.Meta : KeyModifiers.Control;
         PasteItem.InputGesture = new KeyGesture(Key.V, command);
@@ -134,17 +141,24 @@ internal sealed partial class EditorWindow : Window
             if (!string.IsNullOrWhiteSpace(initialPath))
                 await RunAsync(async () =>
                 {
-                    ShowImage(await File.ReadAllBytesAsync(initialPath, closing.Token));
-                    HistoryEntry = CaptureHistory.List().FirstOrDefault(entry => Path.GetFullPath(initialPath) == entry.Path);
+                    var entry = CaptureHistory.List().FirstOrDefault(item => Path.GetFullPath(initialPath) == item.Path);
+                    if (entry is not null)
+                        await LoadHistoryEntryAsync(entry);
+                    else
+                        ShowImage(await File.ReadAllBytesAsync(initialPath, closing.Token));
                     RefreshRecents();
                 });
+            // After the first screen is up: a history that is over its limit (the limit was lowered, or files were added) is cut back.
+            _ = CaptureHistory.TrimAsync(preferences.HistoryLimit, KeepInHistory());
         };
         Closed += (_, _) =>
         {
+            CaptureHistory.Trimmed -= OnHistoryTrimmed;
             closing.Cancel();
             CloseAfterCaptureWindows();
             DragExport.CleanupAtExit(DateTime.Now);
             autoCopy.Dispose();
+            ReleaseBeautify();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
             if (Surface.Document is { } document)
@@ -156,6 +170,7 @@ internal sealed partial class EditorWindow : Window
             FinishInlineText(apply: true);
             SaveCurrentHistory();
             SaveWindowState();
+            SaveBeautifyStyle();
         };
         UiLanguage.Apply(this);
         UpdateButtons();
@@ -165,11 +180,27 @@ internal sealed partial class EditorWindow : Window
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        // Beautify toggles even while a panel combo box has the focus; typing into the inline text box is left alone.
+        if (!e.Handled && !busy && e.Key == Key.B && e.KeyModifiers == (platform.MacOS ? KeyModifiers.Meta : KeyModifiers.Control) &&
+            Surface.Document is not null && !InlineTextInput.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            ToggleBeautify();
+            return;
+        }
         if (e.Handled || IsTextEntryFocused)
             return;
         if (e.Key == Key.Escape && inlineTextPoint is not null)
         {
             FinishInlineText(apply: false);
+            e.Handled = true;
+        }
+        else if (beautifyOn && e.KeyModifiers == KeyModifiers.None && e.Key is Key.Delete or Key.Back or Key.Escape)
+        {
+            // The picture on screen is not the one annotations live on: Esc leaves beautify (not while a copy or save of it is
+            // under way), Delete has nothing to remove.
+            if (e.Key == Key.Escape && !busy)
+                SetBeautify(false);
             e.Handled = true;
         }
         else if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.None)
@@ -283,7 +314,9 @@ internal sealed partial class EditorWindow : Window
     {
         if (lastSilentCapture is not { } data || busy)
             return;
-        ShowImage(data);
+        // The entry may have been edited since the capture; then it opens with its annotations, not as the bare capture.
+        if (!TryShowHistoryFile(lastSilentHistory))
+            ShowImage(data);
         documentOrigin = lastCaptureOrigin;
         HistoryEntry = lastSilentHistory;
         ShowEditor();
@@ -312,7 +345,7 @@ internal sealed partial class EditorWindow : Window
     }
 
     // The settings window stores each change itself; this redoes what the editor derives from it.
-    private string? ApplySettingsChange(SettingsChange change)
+    internal string? ApplySettingsChange(SettingsChange change)
     {
         switch (change)
         {
@@ -340,6 +373,10 @@ internal sealed partial class EditorWindow : Window
                 break;
             case SettingsChange.FitToWindow:
                 Surface.SetFit(preferences.FitToWindow);
+                break;
+            case SettingsChange.HistoryLimit:
+                CaptureHistory.Limit = preferences.HistoryLimit;
+                _ = CaptureHistory.TrimAsync(CaptureHistory.Limit, KeepInHistory());
                 break;
             case SettingsChange.CheckUpdates when OperatingSystem.IsWindows() && preferences.CheckUpdates:
                 _ = CheckUpdatesInBackgroundAsync(closing.Token);
@@ -383,9 +420,70 @@ internal sealed partial class EditorWindow : Window
     {
         if (HistoryEntry?.Path == entry.Path)
             return;
-        ShowImage(await File.ReadAllBytesAsync(entry.Path, closing.Token));
-        HistoryEntry = entry;
+        await LoadHistoryEntryAsync(entry);
     });
+
+    private async Task LoadHistoryEntryAsync(CaptureHistory.Entry entry)
+    {
+        // The history limit must not delete the entry while it is being read.
+        loadingEntry = entry;
+        CaptureHistory.LoadingPath = entry.Path;
+        try
+        {
+            var content = await Task.Run(() => CaptureHistory.Read(entry), closing.Token);
+            ShowHistoryContent(content);
+            HistoryEntry = entry;
+        }
+        finally
+        {
+            loadingEntry = null;
+            CaptureHistory.LoadingPath = null;
+        }
+    }
+
+    private string?[] KeepInHistory() => [HistoryEntry?.Path, loadingEntry?.Path];
+
+    // The trim runs on a worker thread; the lists catch up here.
+    private void OnHistoryTrimmed(int removed) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!closing.IsCancellationRequested)
+            RefreshRecents();
+    });
+
+    // An entry with valid edits opens as the untouched image with its annotations and crop; anything else as the flat png.
+    private void ShowHistoryContent(CaptureHistory.Content content)
+    {
+        if (content.Edits is { } edits)
+        {
+            try
+            {
+                ShowImage(content.Image, edits);
+                historyOriginalReady = true;
+                return;
+            }
+            catch (InvalidDataException exception)
+            {
+                ErrorLog.Write("history edits", exception);
+            }
+        }
+        ShowImage(content.Flat);
+    }
+
+    private bool TryShowHistoryFile(CaptureHistory.Entry? entry)
+    {
+        if (entry is null || !File.Exists(entry.Path))
+            return false;
+        try
+        {
+            ShowHistoryContent(CaptureHistory.Read(entry));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ErrorLog.Write("history open", exception);
+            return false;
+        }
+    }
 
     private bool SavePreferences()
     {
@@ -433,9 +531,28 @@ internal sealed partial class EditorWindow : Window
             return;
         try
         {
-            CaptureHistory.Replace(HistoryEntry, document.Export(document.Region));
+            var entry = HistoryEntry;
+            var flat = document.Export(document.Region);
+            var edits = document.IsUnedited ? null : document.Edits;
+            // The untouched image is only encoded when the entry does not have it on disk yet.
+            var keep = edits is not null && historyOriginalReady;
+            var result = CaptureHistory.Replace(entry, flat, edits, edits is null || keep ? null : document.ExportOriginal(), keep);
+            if (result == CaptureHistory.ReplaceResult.OriginalMissing)
+                result = CaptureHistory.Replace(entry, flat, edits, document.ExportOriginal());
+            if (result == CaptureHistory.ReplaceResult.EntryMissing)
+            {
+                // The capture was removed from the history while it was open (limit, another instance, a file manager).
+                // The work in it is kept as a new entry rather than dropped.
+                entry = CaptureHistory.Add(flat);
+                if (edits is not null)
+                    CaptureHistory.Replace(entry, flat, edits, document.ExportOriginal());
+                HistoryEntry = entry;
+                RefreshRecents();
+                ShowInfo("This capture was removed from the history, so your edits were saved as a new entry.");
+            }
+            historyOriginalReady = edits is not null;
             historyDirty = false;
-            Strip.RefreshPreview(HistoryEntry);
+            Strip.RefreshPreview(entry);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -462,6 +579,9 @@ internal sealed partial class EditorWindow : Window
 
     private void SelectTool(EditorTool tool)
     {
+        // Annotations are edited on the original picture, so choosing a tool leaves beautify.
+        if (beautifyOn && !beautifyApplying)
+            SetBeautify(false);
         if (tool != EditorTool.Text)
             FinishInlineText(apply: true);
         if (tool is not (EditorTool.None or EditorTool.Crop))
@@ -480,6 +600,8 @@ internal sealed partial class EditorWindow : Window
 
     private bool StepHistory(bool redo)
     {
+        if (Surface.Document is { } open && (redo ? open.CanRedo : open.CanUndo))
+            SetBeautify(false);
         FinishInlineText(apply: true);
         if (!Surface.StepHistory(redo))
             return false;
@@ -518,15 +640,18 @@ internal sealed partial class EditorWindow : Window
         CanvasStatus.IsVisible = ShortcutStatus.IsVisible;
     }
 
-    internal void ShowImage(byte[] bytes)
+    internal void ShowImage(byte[] bytes, HistoryEdits? edits = null)
     {
         closing.Token.ThrowIfCancellationRequested();
-        var document = EditorDocument.Open(bytes);
+        var document = edits is null ? EditorDocument.Open(bytes) : EditorDocument.Open(bytes, edits);
         FinishInlineText(apply: true);
+        // A new picture starts in the editor; the dressed-up one belonged to the old picture.
+        StopBeautify(restoreStatus: false);
         SaveCurrentHistory();
         HistoryEntry = null;
         documentOrigin = null;
         historyDirty = false;
+        historyOriginalReady = false;
         var old = Surface.Document;
         autoCopy.Cancel();
         loadingDocument = true;
@@ -560,6 +685,7 @@ internal sealed partial class EditorWindow : Window
         {
             await action();
         }
+        catch (BeautifyDiscardedException) { }
         catch (Exception exception)
         {
             if (!closing.IsCancellationRequested)
@@ -583,6 +709,7 @@ internal sealed partial class EditorWindow : Window
         foreach (var button in toolButtons.Values)
             button.IsEnabled = canEdit;
         ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = SaveAsItem.IsEnabled = OcrItem.IsEnabled = PinItem.IsEnabled = canEdit;
+        UpdateBeautifyControls();
         undoButton.IsEnabled = !busy && document?.CanUndo == true;
         redoButton.IsEnabled = !busy && document?.CanRedo == true;
     }

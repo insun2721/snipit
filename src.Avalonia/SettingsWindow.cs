@@ -31,7 +31,8 @@ internal sealed partial class SettingsWindow : Window
     private bool cleanupPending;
     private bool cleanupDetailShown;
     private bool opened;
-    private Action? flushFolder;
+    private Action<bool> flushFolder = _ => { };
+    private Action? flushHistoryLimit;
     private readonly List<SettingsSection> sections = [];
     private int loading;
     private bool navigating;
@@ -133,6 +134,7 @@ internal sealed partial class SettingsWindow : Window
         };
         Closed += (_, _) =>
         {
+            LogRejectedValues();
             sessionSection = SelectedSection;
             if (ClientSize.Width > 0 && ClientSize.Height > 0)
                 sessionSize = ClientSize;
@@ -145,7 +147,7 @@ internal sealed partial class SettingsWindow : Window
         Closing += (_, _) =>
         {
             CancelRecording();
-            CommitPending();
+            CommitPending(closing: true);
         };
         Deactivated += (_, _) => CancelRecording();
         Opened += (_, _) =>
@@ -162,6 +164,21 @@ internal sealed partial class SettingsWindow : Window
 
     internal SettingsRow Row(string id) => rows.First(row => row.Id == id);
 
+    // A value that was refused is gone once the window closes; the log keeps what it was and why.
+    private void LogRejectedValues()
+    {
+        foreach (var row in rows.Where(row => row.MessageKind == SettingsMessageKind.Error))
+        {
+            var typed = row.Editor switch
+            {
+                TextBox box => box.Text,
+                StackPanel when row.Id == "saveFolder" => SaveFolderBox.Text,
+                _ => null
+            };
+            ErrorLog.Write("settings rejected", $"{row.Id}: {row.Message}" + (typed is null ? "" : $" (entered: {typed})"));
+        }
+    }
+
     internal IEnumerable<SettingsRow> ShownRows => content.Children.OfType<Border>()
         .Select(border => rows.FirstOrDefault(row => row.View == border)).OfType<SettingsRow>();
 
@@ -170,8 +187,13 @@ internal sealed partial class SettingsWindow : Window
     internal bool CleanupPending => cleanupPending;
     internal bool CleanupHintShown => content.Children.Contains(cleanupHint);
 
-    // Stores what is still being typed (the save folder waits a moment after the last key).
-    internal void CommitPending() => flushFolder?.Invoke();
+    // Stores what is still being typed (the save folder waits a moment after the last key). A closing window stores a typed
+    // folder without looking at the disk first.
+    internal void CommitPending(bool closing = false)
+    {
+        flushFolder(closing);
+        flushHistoryLimit?.Invoke();
+    }
 
     // A recording that is under way ends without a result, e.g. when the window loses the focus to another one.
     internal void CancelRecording()
@@ -376,6 +398,7 @@ internal sealed partial class SettingsWindow : Window
         {
             WindowsCaptureShortcuts.Problem.NeedsModifier => UiLanguage.Get("This shortcut works without Ctrl, Alt or Win, so it can get in the way in other apps. Consider adding one."),
             WindowsCaptureShortcuts.Problem.EditorKey => UiLanguage.Get("This shortcut takes over a key the editor uses (copy, paste, save, undo…). Consider choosing another one."),
+            WindowsCaptureShortcuts.Problem.CommonKey => UiLanguage.Get("This shortcut can take over a key other apps use (for example Ctrl+X to cut). Two modifiers such as Ctrl+Shift are safer."),
             _ => null
         };
     }

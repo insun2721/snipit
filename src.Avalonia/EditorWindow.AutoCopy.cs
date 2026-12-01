@@ -31,7 +31,7 @@ internal sealed partial class EditorWindow
 
     private void InitializeAutoCopy()
     {
-        autoCopy = new AutoCopyScheduler(AutoCopyDelay, () => preferences.AutoCopyEdits && Surface.Document is not null, AutoCopyAsync);
+        autoCopy = new AutoCopyScheduler(AutoCopyDelay, () => preferences.AutoCopyEdits && Surface.Document is not null && !beautifyOn, AutoCopyAsync);
         autoCopy.PhaseChanged += phase =>
         {
             if (Dispatcher.UIThread.CheckAccess())
@@ -51,7 +51,10 @@ internal sealed partial class EditorWindow
     internal void SetClipboardStatus(ClipboardState state)
     {
         ClipboardStatus = state;
-        ClipboardChip.IsVisible = state != ClipboardState.Hidden && Surface.Document is not null;
+        // Automatic copying is paused while beautify is on, so the chip stays out of sight; leaving shows what is still true.
+        if (beautifyOn)
+            beautifyClipboardTouched = true;
+        ClipboardChip.IsVisible = state != ClipboardState.Hidden && Surface.Document is not null && !beautifyOn;
         ClipboardDot.Classes.Set("copying", state == ClipboardState.Copying);
         var text = UiLanguage.Get(state == ClipboardState.Copying ? "Copying…" : "Clipboard up to date");
         ClipboardStatusText.Text = text;
@@ -89,7 +92,8 @@ internal sealed partial class EditorWindow
     // The export uses the confirmed region, so an unapplied crop area never reaches the clipboard.
     private async Task<bool> AutoCopyAsync(CancellationToken token)
     {
-        if (Surface.Document is not { } document)
+        // A wait that ended just as the window closed must not start an export on a document that is being released.
+        if (closing.IsCancellationRequested || Surface.Document is not { } document)
             return false;
         var region = document.Region;
         var exporter = Exporter;

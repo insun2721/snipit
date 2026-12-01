@@ -1,155 +1,219 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
-using Avalonia.Platform.Storage;
+using Avalonia.Media;
 
 namespace SnipIt.Desktop;
 
-[SupportedOSPlatform("windows")]
+// The bar beside the recorded area: elapsed and maximum time, frames so far, Stop and Cancel. Stopping (also by the
+// capture shortcut again) hands the frames on through Completion; cancelling or closing gives null.
 internal sealed class GifRecordingWindow : Window
 {
-    private readonly CancellationTokenSource stop = new();
-    private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button stopButton = new() { Content = "Stop" };
-    private readonly Button save = new() { Content = "Save GIF", IsEnabled = false };
-    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly PixelRect area;
-    private IReadOnlyList<(byte[] Png, int Delay)>? animation;
-    private bool closed;
+    internal static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
+    private const double BarWidth = 470;
 
-    internal GifRecordingWindow(PixelRect area, DesktopPreferences preferences, CancellationToken closing)
+    private readonly CancellationTokenSource stop = new();
+    private readonly TaskCompletionSource<GifRecordingResult?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Stopwatch watch = new();
+    private readonly TimeSpan limit;
+    private readonly Ellipse dot = new() { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock label = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock timeText = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 78 };
+    private readonly TextBlock framesText = new() { Classes = { "hint" }, VerticalAlignment = VerticalAlignment.Center };
+    private IDisposable? tick;
+    private int ticks;
+    private volatile int frameCount;
+    private bool stopping;
+    private bool closed;
+    private bool failed;
+
+    internal Button StopButton { get; } = new() { Content = "Stop", Classes = { "quick", "primary" }, MinWidth = 64 };
+    internal Button CancelButton { get; } = new() { Content = "Cancel", Classes = { "quick" }, MinWidth = 64 };
+
+    // Time the bar shows as elapsed; tests replace it to move time by hand.
+    internal Func<TimeSpan> Elapsed { get; set; }
+
+    internal string TimeLabel => timeText.Text ?? "";
+    internal string FramesLabel => framesText.Text ?? "";
+    internal string StateLabel => label.Text ?? "";
+    internal bool DotVisible => dot.IsVisible;
+    internal bool IsRecording => watch.IsRunning && !stopping && !closed && !failed;
+    internal int FrameCount => frameCount;
+    internal TimeSpan Limit => limit;
+
+    // Frames of a finished recording, or null when it was cancelled or closed.
+    internal Task<GifRecordingResult?> Completion => completion.Task;
+
+    internal GifRecordingWindow(PixelRect area, DesktopPreferences preferences, CancellationToken closing,
+        Func<PixelRect, bool, byte[]>? snapshot = null)
     {
-        this.area = area;
-        Title = "SnipIt GIF recording";
+        Elapsed = () => watch.Elapsed;
+        limit = TimeSpan.FromSeconds(Math.Clamp(preferences.GifMaxSeconds, 1, 180));
+        var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
+        var source = snapshot ?? DesktopSnapshot;
+
+        Title = UiLanguage.Get("GIF recording");
         Classes.Add("themed");
         WindowStartupLocation = WindowStartupLocation.Manual;
         WindowDecorations = WindowDecorations.None;
         ShowInTaskbar = false;
         ShowActivated = false;
         Topmost = true;
-        Width = 385;
+        CanResize = false;
+        Width = BarWidth;
         SizeToContent = SizeToContent.Height;
+        Place(area);
 
+        dot.Themed(Shape.FillProperty, "DangerBrush");
+        label.Themed(TextBlock.ForegroundProperty, "DangerBrush");
+        label.Text = UiLanguage.Get("Recording");
+        UpdateTexts();
+        StopButton.Content = UiLanguage.Get("Stop");
+        CancelButton.Content = UiLanguage.Get("Cancel");
+        var stopKey = preferences.CaptureKeys.GetValueOrDefault(CaptureMode.Gif, "");
+        ToolTip.SetTip(StopButton, stopKey.Length == 0 ? UiLanguage.Get("Stop") : string.Format(UiLanguage.Get("Stop ({0})"), stopKey));
+        AutomationProperties.SetName(StopButton, UiLanguage.Get("Stop"));
+        AutomationProperties.SetName(CancelButton, UiLanguage.Get("Cancel"));
+        AutomationProperties.SetName(this, UiLanguage.Get("GIF recording"));
+
+        var spacer = new Border();
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,*,Auto,Auto"), ColumnSpacing = 8,
+            Children = { dot, label, timeText, framesText, spacer, StopButton, CancelButton } };
+        for (var column = 0; column < row.Children.Count; column++)
+            Grid.SetColumn(row.Children[column], column);
+        Content = new Border { Padding = new Thickness(12, 10), BorderThickness = new Thickness(1), Child = row }
+            .Themed(Border.BorderBrushProperty, "DividerBrush").Themed(Border.BackgroundProperty, "SurfaceRaisedBrush");
+
+        StopButton.Click += (_, _) => Stop();
+        CancelButton.Click += (_, _) => Close();
+        Opened += async (_, _) => await RunAsync(area, fps, preferences, source, closing);
+        Closed += (_, _) =>
+        {
+            closed = true;
+            tick?.Dispose();
+            tick = null;
+            // The recording thread polls the token's wait handle, so the source is left to the collector rather than disposed.
+            stop.Cancel();
+            completion.TrySetResult(null);
+        };
+        UiLanguage.Apply(this);
+    }
+
+    private static byte[] DesktopSnapshot(PixelRect area, bool cursor) => OperatingSystem.IsWindows()
+        ? WindowsCapture.Snapshot(area, cursor).Png
+        : throw new PlatformNotSupportedException();
+
+    // Beside the area: above it when there is room, else below, kept inside the screen's working area.
+    private void Place(PixelRect area)
+    {
         var monitor = Screens.ScreenFromPoint(new PixelPoint(area.X + area.Width / 2, area.Y + area.Height / 2)) ?? Screens.Primary;
         var work = monitor?.WorkingArea ?? area;
         var scale = monitor?.Scaling ?? 1;
         var right = Math.Max(work.X, work.Right - (int)Math.Ceiling(Width * scale));
-        var controlHeight = (int)Math.Ceiling(60 * scale);
+        var controlHeight = (int)Math.Ceiling(56 * scale);
         var bottom = Math.Max(work.Y, work.Bottom - controlHeight);
         var above = area.Y - controlHeight - 8;
         Position = new PixelPoint(Math.Clamp(area.X, work.X, right),
             above >= work.Y ? above : Math.Min(bottom, Math.Max(work.Y, area.Bottom + 8)));
-
-        var cancel = new Button { Content = "Close" };
-        Content = new StackPanel { Margin = new Thickness(10), Orientation = Orientation.Horizontal,
-            Spacing = 8, Children = { status, stopButton, save, cancel } };
-        stopButton.Click += (_, _) => Stop();
-        cancel.Click += (_, _) => Close();
-        save.Click += async (_, _) => await SaveAsync();
-        Opened += async (_, _) =>
-        {
-            try
-            {
-                await Task.Delay(200, closing);
-                var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
-                status.Text = "Recording";
-                var duration = Math.Clamp(preferences.GifMaxSeconds, 1, 180);
-                animation = await Task.Run(() => Record(area, fps, preferences.IncludeCursor, duration,
-                    preferences.SkipDuplicateGifFrames, stop.Token, closing), closing);
-                if (closed)
-                {
-                    animation = null;
-                    return;
-                }
-                status.Text = animation.Count == 0 ? "No frames" : $"{animation.Count} frames";
-                save.IsEnabled = animation.Count > 0;
-            }
-            catch (OperationCanceledException) { if (!closed) Close(); }
-            catch (Exception exception) { if (!closed) status.Text = exception.Message; }
-            finally
-            {
-                stopButton.IsEnabled = false;
-                stop.Dispose();
-            }
-        };
-        Closed += (_, _) =>
-        {
-            closed = true;
-            if (stopButton.IsEnabled)
-                stop.Cancel();
-            animation = null;
-            completion.TrySetResult();
-        };
     }
 
-    internal Task Completion => completion.Task;
-    internal void Stop()
+    private async Task RunAsync(PixelRect area, int fps, DesktopPreferences preferences, Func<PixelRect, bool, byte[]> source,
+        CancellationToken closing)
     {
-        if (stopButton.IsEnabled)
-        {
-            stop.Cancel();
-            status.Text = "Preparing GIF…";
-        }
-    }
-
-    private async Task SaveAsync()
-    {
-        if (animation is not { Count: > 0 })
-            return;
-        save.IsEnabled = false;
         try
         {
-            using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Save GIF recording", SuggestedFileName = "SnipIt.gif", DefaultExtension = "gif",
-                FileTypeChoices = [new FilePickerFileType("GIF image") { Patterns = ["*.gif"] }]
-            });
-            if (file is null || animation is null)
+            // The bar has to be on screen and out of the picture before the first frame.
+            await Task.Delay(200, closing);
+            if (closed)
                 return;
-            var frames = animation;
-            var data = await Task.Run(() => ImageExport.EncodeGif(frames, area.Width, area.Height));
-            await using var stream = await file.OpenWriteAsync();
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            await stream.WriteAsync(data);
-            status.Text = "Saved";
+            var cursor = preferences.IncludeCursor;
+            var maxFrames = Math.Max(1, Math.Min((int)(fps * limit.TotalSeconds), (int)(160L * 1024 * 1024 / (4L * area.Width * area.Height))));
+            watch.Restart();
+            ScheduleTick();
+            var frames = await Task.Run(() => Record(() => source(area, cursor), fps, limit, maxFrames,
+                preferences.SkipDuplicateGifFrames, watch, count => frameCount = count, stop.Token, closing), closing);
+            if (closed)
+                return;
+            watch.Stop();
+            UpdateTexts();
+            completion.TrySetResult(new GifRecordingResult(frames));
+            Close();
         }
-        catch (Exception exception) { if (!closed) status.Text = exception.Message; }
-        finally { if (!closed) save.IsEnabled = true; }
+        catch (OperationCanceledException)
+        {
+            if (!closed)
+                Close();
+        }
+        catch (Exception exception)
+        {
+            ErrorLog.Write("gif recording", exception);
+            if (closed)
+                return;
+            failed = true;
+            watch.Stop();
+            dot.IsVisible = false;
+            label.Text = UiLanguage.Get("Could not record the GIF.");
+            StopButton.IsEnabled = false;
+        }
     }
 
-    internal static IReadOnlyList<(byte[] Png, int Delay)> Record(PixelRect area, int fps, bool cursor,
-        int seconds, bool skipDuplicates, CancellationToken stop, CancellationToken closing)
+    internal void Stop()
+    {
+        if (stopping || closed || failed)
+            return;
+        stopping = true;
+        StopButton.IsEnabled = false;
+        label.Text = UiLanguage.Get("Preparing GIF…");
+        stop.Cancel();
+    }
+
+    private void ScheduleTick()
+    {
+        tick?.Dispose();
+        tick = UiTimer.Schedule(TickInterval, () =>
+        {
+            tick = null;
+            if (closed || !watch.IsRunning)
+                return;
+            ticks++;
+            UpdateTexts();
+            ScheduleTick();
+        });
+    }
+
+    private void UpdateTexts()
+    {
+        var elapsed = Elapsed();
+        if (elapsed > limit)
+            elapsed = limit;
+        timeText.Text = $"{GifClip.FormatTime(elapsed)} / {GifClip.FormatTime(limit)}";
+        framesText.Text = string.Format(UiLanguage.Get("{0} frames"), frameCount);
+        // The dot blinks twice a second while recording; it stays lit before the first frame.
+        dot.Opacity = stopping || ticks / 2 % 2 == 0 ? 1 : 0.3;
+        AutomationProperties.SetName(timeText, timeText.Text);
+    }
+
+    // The loop that grabs frames, on a worker thread. It ends at the time limit, at the memory limit or when stop is raised.
+    internal static IReadOnlyList<GifFrame> Record(Func<byte[]> snapshot, int fps, TimeSpan limit, int maxFrames, bool skipDuplicates,
+        Stopwatch time, Action<int>? progress, CancellationToken stop, CancellationToken closing)
     {
         var interval = TimeSpan.FromSeconds(1d / fps);
-        var maxFrames = Math.Max(1, Math.Min(fps * seconds, (int)(160L * 1024 * 1024 / (4L * area.Width * area.Height))));
-        var time = Stopwatch.StartNew();
-        var frames = new List<(byte[] Png, int Delay)>();
-        var defaultDelay = Math.Max(1, (int)Math.Round(interval.TotalMilliseconds / 10));
-        var lastFrame = TimeSpan.Zero;
-        while (!stop.IsCancellationRequested && time.Elapsed < TimeSpan.FromSeconds(seconds))
+        var collector = new GifFrameCollector(skipDuplicates, (int)Math.Round(interval.TotalMilliseconds / 10));
+        while (!stop.IsCancellationRequested && time.Elapsed < limit)
         {
             closing.ThrowIfCancellationRequested();
             var frameTime = time.Elapsed;
-            var frame = WindowsCapture.Snapshot(area, cursor).Png;
-            if (frames.Count > 0)
-            {
-                var previous = frames[^1];
-                frames[^1] = (previous.Png, previous.Delay + Math.Max(1, (int)Math.Round((frameTime - lastFrame).TotalMilliseconds / 10)));
-            }
-            if (frames.Count == 0 || !skipDuplicates || !frame.AsSpan().SequenceEqual(frames[^1].Png))
-                frames.Add((frame, 0));
-            lastFrame = frameTime;
-            if (frames.Count >= maxFrames)
+            collector.Add(snapshot(), frameTime);
+            progress?.Invoke(collector.Count);
+            if (collector.Count >= maxFrames)
                 break;
             var delay = interval - (time.Elapsed - frameTime);
             if (delay > TimeSpan.Zero)
                 stop.WaitHandle.WaitOne(delay);
         }
-        if (frames.Count > 0)
-            frames[^1] = (frames[^1].Png, frames[^1].Delay + defaultDelay);
-        return frames;
+        return collector.Finish();
     }
 }

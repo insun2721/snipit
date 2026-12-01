@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -5,6 +6,9 @@ using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 
 namespace SnipIt.Desktop;
+
+// What a look at the disk found for a typed save folder; Unknown when it could not be seen in time.
+internal enum FolderState { Folder, Missing, IsFile, DriveMissing, Unknown }
 
 // The rows of the settings window. Every row belongs to a section; the ones a system cannot use are hidden there.
 internal sealed partial class SettingsWindow
@@ -18,6 +22,14 @@ internal sealed partial class SettingsWindow
     internal Button CheckNowButton { get; private set; } = null!;
     internal Button LogFolderButton { get; private set; } = null!;
     internal TextBlock VersionText { get; private set; } = null!;
+    internal TextBox HistoryLimitBox { get; private set; } = null!;
+
+    // The disk is looked at in the background; tests replace the probe and shorten the wait.
+    internal Func<string, FolderState> FolderProbe { get; set; } = ProbeFolder;
+    internal TimeSpan FolderProbeTimeout { get; set; } = TimeSpan.FromSeconds(2);
+    internal bool CheckingFolder => checkingFolder is not null;
+    private string? checkingFolder;
+    private int folderTicket;
 
     internal ShortcutRecorder Recorder(string id) => (ShortcutRecorder)Row(id).Editor!;
 
@@ -132,6 +144,7 @@ internal sealed partial class SettingsWindow
 
         Toggle("captureHistory", SettingsSection.History, "Keep capture history", () => p.CaptureHistory, value => p.CaptureHistory = value,
             SettingsChange.Other, "Captures are kept in the recent captures strip and the history folder.");
+        BuildHistoryLimitRow();
 
         var updates = SettingsSection.Updates;
         Toggle("checkUpdates", updates, "Check for updates automatically", () => p.CheckUpdates, value => p.CheckUpdates = value,
@@ -147,6 +160,64 @@ internal sealed partial class SettingsWindow
         };
 
         BuildAboutRows();
+    }
+
+    private void BuildHistoryLimitRow()
+    {
+        var p = preferences;
+        var box = new TextBox { Width = 120 };
+        HistoryLimitBox = box;
+        var row = Add("historyLimit", SettingsSection.History, "Captures to keep", box,
+            "0 keeps everything. Lowering the number deletes the oldest captures as soon as you confirm it with Enter.");
+        row.Sync = () => Silently(() => box.Text = p.HistoryLimit.ToString(CultureInfo.InvariantCulture));
+        row.Sync();
+        var pending = false;
+        const string wrong = "Enter a whole number from 0 to 10000. The previous value stays in use.";
+        bool TryRead(out int value) =>
+            int.TryParse(box.Text?.Trim() ?? "", NumberStyles.None, CultureInfo.InvariantCulture, out value) && value <= CaptureHistory.MaximumLimit;
+        void Confirm()
+        {
+            pending = false;
+            if (!TryRead(out var value))
+            {
+                row.Show(UiLanguage.Get(wrong), SettingsMessageKind.Error);
+                return;
+            }
+            if (value != p.HistoryLimit)
+                Commit(row, SettingsChange.HistoryLimit, () => p.HistoryLimit = value);
+            else
+                row.Clear();
+        }
+        // Deleting captures cannot be undone, so the number counts once it is confirmed (Enter, leaving the box, closing the
+        // window), not while it is still being typed; a wrong value is pointed out at once.
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBox.TextProperty || loading > 0)
+                return;
+            pending = true;
+            if (!TryRead(out int _))
+                row.Show(UiLanguage.Get(wrong), SettingsMessageKind.Error);
+            else if (row.MessageKind == SettingsMessageKind.Error)
+                row.Clear();
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+            {
+                e.Handled = true;
+                Confirm();
+            }
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (pending)
+                Confirm();
+        };
+        flushHistoryLimit = () =>
+        {
+            if (pending)
+                Confirm();
+        };
     }
 
     private void BuildShortcutRows()
@@ -219,6 +290,8 @@ internal sealed partial class SettingsWindow
                 recorder.Value = candidate;
                 apply(candidate);
             });
+            if (global)
+                RefreshShortcutWarnings();
         };
     }
 
@@ -274,39 +347,46 @@ internal sealed partial class SettingsWindow
         Avalonia.Automation.AutomationProperties.SetName(folder, UiLanguage.Get("Save folder"));
         folderRow.Sync = () => Silently(() => folder.Text = p.SaveDirectory);
         folderRow.Sync();
-        // A path is stored once typing has paused (or the box loses the focus), not letter by letter.
+        // A path is stored once typing has paused (or the box loses the focus), not letter by letter. The text rules apply at
+        // once; whether the folder exists is looked at in the background, so a slow or unreachable drive cannot freeze the window.
         IDisposable? folderTimer = null;
-        void CommitFolder()
+        void CommitFolder(bool closing = false)
         {
             folderTimer?.Dispose();
             folderTimer = null;
+            folderTicket++;
+            checkingFolder = null;
             var text = folder.Text?.Trim() ?? "";
-            var problem = CheckFolder(text, out var note);
-            if (problem is not null)
+            if (CheckFolderText(text, out var full) is { } problem)
             {
                 folderRow.Show(problem, SettingsMessageKind.Error);
                 return;
             }
-            if (text != p.SaveDirectory)
-                Commit(folderRow, SettingsChange.Other, () => p.SaveDirectory = text);
-            else
-                folderRow.Clear();
-            if (note is not null)
-                folderRow.Show(note, SettingsMessageKind.Info);
+            // An empty box means the default folder. A closing window cannot wait for the disk; saving reports a bad folder itself.
+            if (full is null || closing)
+            {
+                StoreFolder(folderRow, text, FolderState.Folder);
+                return;
+            }
+            checkingFolder = text;
+            _ = StoreFolderWhenChecked(folderRow, text, full, folderTicket);
         }
-        flushFolder = () =>
+        flushFolder = closing =>
         {
-            if (folderTimer is not null)
-                CommitFolder();
+            if (folderTimer is not null || (closing && checkingFolder is not null))
+                CommitFolder(closing);
         };
         folder.PropertyChanged += (_, e) =>
         {
             if (e.Property != TextBox.TextProperty || loading > 0)
                 return;
+            // A look at the disk for the previous text no longer counts.
+            folderTicket++;
+            checkingFolder = null;
             folderTimer?.Dispose();
-            folderTimer = UiTimer.Schedule(TimeSpan.FromMilliseconds(600), CommitFolder);
+            folderTimer = UiTimer.Schedule(TimeSpan.FromMilliseconds(600), () => CommitFolder());
         };
-        folder.LostFocus += (_, _) => flushFolder();
+        folder.LostFocus += (_, _) => flushFolder(false);
         browse.Click += async (_, _) =>
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Get("Choose where to save captures") });
@@ -357,10 +437,10 @@ internal sealed partial class SettingsWindow
         formatBox.SelectionChanged += (_, _) => ShowExample();
     }
 
-    // An error sentence when the text cannot be a folder; a note when it can but does not exist yet (it is created on saving).
-    private static string? CheckFolder(string text, out string? note)
+    // An error sentence when the text cannot be a folder, judged by its form alone; full is the normalized path (null for an empty box).
+    private static string? CheckFolderText(string text, out string? full)
     {
-        note = null;
+        full = null;
         if (text.Length == 0)
             return null;
         char[] forbidden = ['*', '?', '"', '<', '>', '|'];
@@ -369,20 +449,74 @@ internal sealed partial class SettingsWindow
         if (text.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
             (OperatingSystem.IsWindows() && (text.IndexOfAny(forbidden) >= 0 || text.IndexOf(':', Math.Min(2, text.Length)) >= 0)))
             return UiLanguage.Get("This path contains characters that cannot be used in a folder name.");
-        string full;
         try { full = Path.GetFullPath(text); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException or IOException)
         {
             return UiLanguage.Get("Enter the full path of a folder.");
         }
-        var root = Path.GetPathRoot(full);
-        if (root is { Length: > 0 } && !root.StartsWith(@"\\", StringComparison.Ordinal) && !Directory.Exists(root))
-            return UiLanguage.Get("The drive of this path does not exist.");
-        if (File.Exists(full))
-            return UiLanguage.Get("This path is a file, not a folder.");
-        if (!Directory.Exists(full))
-            note = UiLanguage.Get("This folder does not exist yet. It is created when a capture is saved.");
         return null;
+    }
+
+    // Runs on a worker thread; anything that goes wrong while looking leaves the answer open.
+    private static FolderState ProbeFolder(string full)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(full);
+            if (root is { Length: > 0 } && !root.StartsWith(@"\\", StringComparison.Ordinal) && !Directory.Exists(root))
+                return FolderState.DriveMissing;
+            if (File.Exists(full))
+                return FolderState.IsFile;
+            return Directory.Exists(full) ? FolderState.Folder : FolderState.Missing;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return FolderState.Unknown;
+        }
+    }
+
+    private async Task StoreFolderWhenChecked(SettingsRow row, string text, string full, int ticket)
+    {
+        var probe = Task.Run(() => FolderProbe(full));
+        var finished = await Task.WhenAny(probe, Task.Delay(FolderProbeTimeout)) == probe;
+        // Typing went on, or the window closed and stored the text itself.
+        if (ticket != folderTicket)
+            return;
+        checkingFolder = null;
+        var state = FolderState.Unknown;
+        if (finished)
+        {
+            try { state = await probe; }
+            catch (Exception exception) when (exception is not OutOfMemoryException) { ErrorLog.Write("folder check", exception); }
+        }
+        StoreFolder(row, text, state);
+    }
+
+    private void StoreFolder(SettingsRow row, string text, FolderState state)
+    {
+        var problem = state switch
+        {
+            FolderState.DriveMissing => UiLanguage.Get("The drive of this path does not exist."),
+            FolderState.IsFile => UiLanguage.Get("This path is a file, not a folder."),
+            _ => null
+        };
+        if (problem is not null)
+        {
+            row.Show(problem, SettingsMessageKind.Error);
+            return;
+        }
+        var note = state switch
+        {
+            FolderState.Missing => UiLanguage.Get("This folder does not exist yet. It is created when a capture is saved."),
+            FolderState.Unknown => UiLanguage.Get("Could not check this folder in time. It is stored as typed."),
+            _ => null
+        };
+        if (text != preferences.SaveDirectory)
+            Commit(row, SettingsChange.Other, () => preferences.SaveDirectory = text);
+        else
+            row.Clear();
+        if (note is not null)
+            row.Show(note, SettingsMessageKind.Info);
     }
 
     private void BuildAboutRows()

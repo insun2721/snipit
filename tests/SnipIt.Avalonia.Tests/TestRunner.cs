@@ -25,11 +25,15 @@ internal static class TestRunner
         ("AutoCopy", AutoCopyTests.Run),
         ("Filmstrip", FilmstripTests.Run),
         ("Shell", ShellTests.Run),
+        ("Beautify", BeautifyTests.Run),
         ("CaptureFlow", CaptureFlowTests.Run),
         ("Settings", SettingsTests.Run),
+        ("HistoryEdit", HistoryEditTests.Run),
         ("RegionOverlay", RegionOverlayTests.Run),
+        ("Gif", GifTests.Run),
         ("ShellScreenshots", ShellScreenshots.Run),
         ("HardcodedColors", HardcodedColorTests.Run),
+        ("Translations", TranslationTests.Run),
     ];
 
     [STAThread]

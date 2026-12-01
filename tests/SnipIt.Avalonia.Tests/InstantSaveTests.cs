@@ -111,15 +111,15 @@ internal static class InstantSaveTests
             window.Preferences.SaveDirectory = folder;
             ToastHost.ButtonsOf(toast)[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check.That(ShellTests.WaitUntil(() => Files(folder).Contains("SnipIt_2026-12-01_103000.png")), "Save failure: Try again saves once the problem is fixed");
-            ShellTests.WaitUntil(() => window.ToastArea.Toasts.All(item => item.Kind != ToastKind.Error));
-            Check.That(window.ToastArea.Toasts.All(item => item.Kind == ToastKind.Success) && window.ToastArea.Toasts.Any(), "Save failure: the error toast is gone and a success toast shows");
+            Check.That(ShellTests.WaitUntil(() => window.ToastArea.Toasts.Any() && window.ToastArea.Toasts.All(item => item.Kind == ToastKind.Success)),
+                "Save failure: the error toast is gone and a success toast shows");
 
             window.Preferences.SaveDirectory = blocker;
             Press(shell, Key.S, RawInputModifiers.Control);
-            ShellTests.WaitUntil(() => window.ToastArea.Toasts.Any(item => item.Kind == ToastKind.Error));
+            Check.That(ShellTests.WaitUntil(() => window.ToastArea.Toasts.Any(item => item.Kind == ToastKind.Error)), "Save failure: a second failure shows an error toast again");
             var again = window.ToastArea.Toasts.Single(item => item.Kind == ToastKind.Error);
             ToastHost.ButtonsOf(again)[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check.That(ShellTests.WaitUntil(() => !window.IsBusy) && window.ToastArea.Toasts.All(item => item != again), "Save failure: Save as closes the error toast and opens the dialog path");
+            Check.That(ShellTests.WaitUntil(() => !window.IsBusy && window.ToastArea.Toasts.All(item => item != again)), "Save failure: Save as closes the error toast and opens the dialog path");
         }
         finally
         {

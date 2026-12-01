@@ -76,7 +76,7 @@ internal static class SettingsTests
             (SettingsSection.Capture, ["afterCapture", "copyOnCapture", "includeCursor", "captureSound", "selectionShade", "adjustBeforeConfirm", "magnifier", "gifFps", "gifSeconds", "gifSkipDuplicates"]),
             (SettingsSection.Edit, ["fitToWindow", "autoCopyEdits"]),
             (SettingsSection.Save, ["saveFolder", "saveFormat", "fileName"]),
-            (SettingsSection.History, ["captureHistory"]),
+            (SettingsSection.History, ["captureHistory", "historyLimit"]),
             (SettingsSection.Updates, ["checkUpdates", "autoDownload", "checkNow"]),
             (SettingsSection.About, ["version", "logFolder", "privacy"])
         };
@@ -238,6 +238,7 @@ internal static class SettingsTests
         Check.Equal(90, DesktopPreferences.Load().GifMaxSeconds, "Settings save: the GIF time limit");
         window.SaveFolderBox.Text = Path.Combine(DesktopPreferences.Storage, "shots");
         window.CommitPending();
+        Check.That(ShellTests.WaitUntil(() => !window.CheckingFolder), "Settings save: the folder check finishes");
         Check.Equal(Path.Combine(DesktopPreferences.Storage, "shots"), DesktopPreferences.Load().SaveDirectory, "Settings save: text is stored at once");
         window.FileNameBox.Text = "Shot_{HHmm}";
         Check.That(DesktopPreferences.Load().FileNameTemplate == "Shot_{HHmm}" && window.FileNameNote.Text!.StartsWith("Example: Shot_") &&

@@ -259,6 +259,7 @@
                 <Separator />
                 <MenuItem x:Name="OcrItem" Header="Recognize text (OCR)" />
                 <MenuItem x:Name="PinItem" Header="Pin to screen" />
+                <MenuItem x:Name="BeautifyItem" Header="Beautify" ToggleType="CheckBox" />
                 <Separator />
                 <MenuItem x:Name="PasteItem" Header="Paste image" InputGesture="Ctrl+V" />
                 <MenuItem x:Name="OpenImageItem" Header="Open image" InputGesture="Ctrl+O" />
@@ -279,6 +280,7 @@
     </Border>
 
     <Border Grid.Row="1" Background="{DynamicResource CanvasBrush}">
+      <Grid ColumnDefinitions="*,Auto">
       <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel x:Name="EditBars" Margin="12,10,12,0" Spacing="6" IsVisible="False">
           <Border x:Name="Toolbar" Classes="floating" Padding="4" HorizontalAlignment="Center">
@@ -328,6 +330,12 @@
         </StackPanel>
 
         <local:EditorSurface x:Name="Surface" Grid.Row="1" Focusable="True" ClipToBounds="True" />
+        <Border x:Name="BeautifyLayer" Grid.Row="1" IsVisible="False" ClipToBounds="True" Background="{DynamicResource CanvasBrush}">
+          <Grid>
+            <Image x:Name="BeautifyImage" Margin="28" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <TextBlock x:Name="BeautifyBusy" Classes="muted" Text="Preparing…" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
         <Canvas x:Name="InlineTextLayer" Grid.Row="1" IsVisible="False" ClipToBounds="True">
           <TextBox x:Name="InlineTextInput" PlaceholderText="Enter text" AutomationProperties.Name="Enter text"
                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" CornerRadius="4"
@@ -364,6 +372,14 @@
           <TextBlock Text="Drop an image to open" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
                      HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
+      </Grid>
+      <Border x:Name="BeautifyHost" Grid.Column="1" Width="0" ClipToBounds="True">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Width" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          </Transitions>
+        </Border.Transitions>
+      </Border>
       </Grid>
     </Border>
 

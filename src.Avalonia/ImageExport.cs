@@ -66,18 +66,24 @@ internal static class ImageExport
         return stream.ToArray();
     }
 
-    internal static byte[] EncodeGif(IReadOnlyList<(byte[] Png, int Delay)> frames, int width, int height)
+    // Frame delays are hundredths of a second, the unit the encoder takes too. progress gets the number of frames done.
+    internal static byte[] EncodeGif(IReadOnlyList<GifFrame> frames, int width, int height,
+        Action<int>? progress = null, CancellationToken cancellation = default)
     {
         using var stream = new MemoryStream();
         using (var encoder = new GifEncoder(stream, new System.Drawing.Size(width, height)) { RepeatCount = 0 })
         {
-            foreach (var (png, delay) in frames)
+            var done = 0;
+            foreach (var frame in frames)
             {
-                using var image = SKBitmap.Decode(png);
+                cancellation.ThrowIfCancellationRequested();
+                using var image = SKBitmap.Decode(frame.Png) ?? throw new InvalidDataException("Could not read the recorded frame.");
                 using var data = image.GetReadableBitmapData();
-                encoder.AddImage(data, delay: delay);
+                encoder.AddImage(data, delay: frame.Delay);
+                progress?.Invoke(++done);
             }
         }
+        cancellation.ThrowIfCancellationRequested();
         return stream.ToArray();
     }
 }

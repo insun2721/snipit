@@ -260,8 +260,8 @@ internal static class ShellTests
             "Top bar: the capture button's tooltip names the mode it will use");
 
         var share = ((MenuFlyout)window.ShareButton.Flyout!).Items.OfType<MenuItem>().Select(item => item.Header as string).ToArray();
-        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Pin to screen", "Paste image", "Open image", "Keyboard shortcuts (?)"]),
-            "Top bar: the share menu offers save as, open folder, OCR, pin, paste, open and the shortcut list");
+        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Pin to screen", "Beautify", "Paste image", "Open image", "Keyboard shortcuts (?)"]),
+            "Top bar: the share menu offers save as, open folder, OCR, pin, beautify, paste, open and the shortcut list");
         var all = window.GetVisualDescendants().OfType<Control>().ToArray();
         Check.That(!all.Any(control => AutomationProperties.GetName(control) == "More actions") &&
             !all.OfType<MenuItem>().Any(item => item.Header as string is "Capture history" or "Fit image to window" or "Settings"),

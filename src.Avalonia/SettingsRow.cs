@@ -11,7 +11,7 @@ internal enum SettingsSection { General, Capture, Edit, Shortcuts, Save, History
 internal enum SettingsMessageKind { None, Error, Warning, Info }
 
 // What a stored change touches, so the editor only redoes what depends on it.
-internal enum SettingsChange { Language, Theme, RunAtLogin, StartInTray, AfterCapture, CaptureKeys, ToolKeys, FitToWindow, CheckUpdates, Other }
+internal enum SettingsChange { Language, Theme, RunAtLogin, StartInTray, AfterCapture, CaptureKeys, ToolKeys, FitToWindow, CheckUpdates, HistoryLimit, Other }
 
 // What the editor lends to the settings window. The defaults make the window usable on its own (tests, tools).
 internal sealed class SettingsHost

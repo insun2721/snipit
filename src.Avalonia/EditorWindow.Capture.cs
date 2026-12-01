@@ -14,7 +14,8 @@ internal sealed partial class EditorWindow
     private readonly Dictionary<CaptureMode, Button> modeButtons = [];
     private readonly List<MenuItem> delayItems = [];
     private MenuItem? delayTarget;
-    private bool heldOpenedMenu;
+    // Set while a press that has already opened the delay menu is still down; that press must not end in a capture.
+    private bool holdOpenedMenu;
     private IDisposable? holdTimer;
     private Point holdStart;
     internal static readonly TimeSpan HoldDelay = TimeSpan.FromMilliseconds(500);
@@ -54,15 +55,7 @@ internal sealed partial class EditorWindow
                 modeButtons.Add(mode, button);
                 ModeButtons.Children.Add(button);
             }
-        CaptureButton.Click += async (_, _) =>
-        {
-            if (heldOpenedMenu)
-            {
-                heldOpenedMenu = false;
-                return;
-            }
-            await RunCaptureAsync(LastCaptureMode);
-        };
+        CaptureButton.Click += async (_, _) => await RunCaptureAsync(LastCaptureMode);
         InitializeDelayMenu();
         RefreshCaptureBar();
     }
@@ -89,10 +82,11 @@ internal sealed partial class EditorWindow
         CaptureButton.ContextMenu = menu;
 
         // Holding the button (mouse, touch or pen) opens the same menu. Avalonia's hold gesture does not run on a Button
-        // (it handles the press itself), so the hold is timed here. The click that ends a hold must not start a capture.
+        // (it handles the press itself), so the hold is timed here. The release that ends a hold is stopped before the button sees
+        // it, so no click (and no capture) follows; nothing is left behind for a later keyboard or accessibility click.
         CaptureButton.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            heldOpenedMenu = false;
+            holdOpenedMenu = false;
             StopHold();
             var point = e.GetCurrentPoint(CaptureButton);
             if (!point.Properties.IsLeftButtonPressed || !CaptureButton.IsEnabled)
@@ -103,7 +97,7 @@ internal sealed partial class EditorWindow
                 holdTimer = null;
                 if (closing.IsCancellationRequested)
                     return;
-                heldOpenedMenu = true;
+                holdOpenedMenu = true;
                 if (!menu.IsOpen)
                     menu.Open(CaptureButton);
             });
@@ -114,8 +108,22 @@ internal sealed partial class EditorWindow
             if (holdTimer is not null && Math.Abs(moved.X) + Math.Abs(moved.Y) > HoldTolerance)
                 StopHold();
         }, RoutingStrategies.Tunnel);
-        CaptureButton.AddHandler(PointerReleasedEvent, (_, _) => StopHold(), RoutingStrategies.Tunnel);
-        CaptureButton.PointerCaptureLost += (_, _) => StopHold();
+        CaptureButton.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            StopHold();
+            if (!holdOpenedMenu)
+                return;
+            holdOpenedMenu = false;
+            e.Handled = true;
+            // The button took the pointer when it was pressed and would release it (and its pressed look) in the release
+            // handler that is now skipped.
+            e.Pointer.Capture(null);
+        }, RoutingStrategies.Tunnel);
+        CaptureButton.PointerCaptureLost += (_, _) =>
+        {
+            StopHold();
+            holdOpenedMenu = false;
+        };
     }
 
     private void StopHold()
@@ -165,7 +173,7 @@ internal sealed partial class EditorWindow
         }
         if (mode == CaptureMode.Gif)
         {
-            if (OperatingSystem.IsWindows() && recording is not null)
+            if (recording is not null)
             {
                 recording.Stop();
                 return Task.CompletedTask;
@@ -253,27 +261,37 @@ internal sealed partial class EditorWindow
     // Tests replace the screen capture so that no real capture starts.
     internal Func<CaptureMode, Task<byte[]?>>? CaptureSource { get; set; }
 
+    // Tests replace the area selection (null = cancelled) and the screen grab, so no overlay opens and no screen is recorded.
+    internal Func<CancellationToken, Task<PixelRect?>>? GifAreaSource { get; set; }
+    internal Func<PixelRect, bool, byte[]>? GifSnapshotSource { get; set; }
+    internal GifRecordingWindow? Recording => recording;
+
+    private readonly List<GifPreviewWindow> gifPreviews = [];
+    internal IReadOnlyList<GifPreviewWindow> GifPreviews => gifPreviews;
+
+    // Records the chosen area (Windows). When the recording is stopped, the preview opens; the editor is back by then and free
+    // for other work, and the recording is not added to the capture history (history holds still images).
     private async Task RecordGifAsync()
     {
-        if (!OperatingSystem.IsWindows())
+        if (GifAreaSource is null && !OperatingSystem.IsWindows())
             return;
         var token = closing.Token;
         var prior = WindowState;
         var minimize = IsVisible && prior != WindowState.Minimized;
         if (minimize)
             WindowState = WindowState.Minimized;
+        GifRecordingResult? result = null;
         try
         {
             if (minimize)
                 await Task.Delay(350, token);
-            var snapshot = await WindowsCapture.SnapshotAsync(token);
-            var selection = await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape: false, token, preferences, PinHandles());
-            if (selection.Bounds is not { } area)
+            var area = GifAreaSource is { } source ? await source(token) : await SelectGifAreaAsync(token);
+            if (area is not { } bounds)
                 return;
 
-            recording = new GifRecordingWindow(area, preferences, token);
+            recording = new GifRecordingWindow(bounds, preferences, token, GifSnapshotSource);
             recording.Show();
-            await recording.Completion.WaitAsync(token);
+            result = await recording.Completion.WaitAsync(token);
         }
         finally
         {
@@ -281,6 +299,27 @@ internal sealed partial class EditorWindow
             if (minimize && !token.IsCancellationRequested)
                 WindowState = prior;
         }
+        if (result is null || token.IsCancellationRequested)
+            return;
+        if (result.Frames.Count == 0)
+        {
+            ShowInfo("Nothing was recorded.");
+            return;
+        }
+        var preview = new GifPreviewWindow(result.Frames, preferences, () => Clock(), token);
+        gifPreviews.Add(preview);
+        preview.Closed += (_, _) => gifPreviews.Remove(preview);
+        preview.Show();
+        preview.Activate();
+    }
+
+    private async Task<PixelRect?> SelectGifAreaAsync(CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        var snapshot = await WindowsCapture.SnapshotAsync(token);
+        var selection = await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape: false, token, preferences, PinHandles());
+        return selection.Bounds;
     }
 
     // A waiting automatic copy must not land after the capture and overwrite what it puts on the clipboard.

@@ -74,10 +74,10 @@ internal sealed partial class EditorWindow
     }
 
     // Ctrl+S and the Save button: straight into the save folder under the file name pattern.
-    private Task SaveInstantAsync() => SaveEditorImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+    private async Task SaveInstantAsync() => await SaveEditorImageAsync(await OutputPngAsync(InstantSave.FormatFor(preferences)));
 
     // Ctrl+Shift+S and "Save as…": the file dialog.
-    private Task SaveAsDialogAsync() => SaveWithDialogAsync(Surface.Document!.Export(Surface.ExportRegion));
+    private async Task SaveAsDialogAsync() => await SaveWithDialogAsync(await OutputPngAsync());
 
     private async Task SaveWithDialogAsync(byte[] png)
     {
@@ -101,6 +101,7 @@ internal sealed partial class EditorWindow
         if (file is null)
             return;
 
+        png = FlattenForFile(png, file.Name);
         var data = await Task.Run(() => ImageExport.Encode(png, file.Name), closing.Token);
         await using (var stream = await file.OpenWriteAsync())
         {
@@ -114,7 +115,7 @@ internal sealed partial class EditorWindow
     private async Task CopyAsync()
     {
         autoCopy.Cancel();
-        await CopyImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+        await CopyImageAsync(await OutputPngAsync());
         MarkClipboardBaseline();
         SetClipboardStatus(ClipboardState.UpToDate);
         ShowSuccess("Copied to clipboard.");

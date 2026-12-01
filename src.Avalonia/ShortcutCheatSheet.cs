@@ -87,6 +87,7 @@ internal static class ShortcutCatalog
             Entry("Save", ShortcutBinding.Command(platform, "S")),
             Entry("Save as…", ShortcutBinding.Command(platform, "S", shift: true)),
             Entry("Open image", ShortcutBinding.Command(platform, "O")),
+            Entry("Beautify", ShortcutBinding.Command(platform, "B")),
             Entry("Show the shortcut list", "?")
         ];
         // A group without entries (every global capture shortcut turned off) has nothing to say, so it is left out.

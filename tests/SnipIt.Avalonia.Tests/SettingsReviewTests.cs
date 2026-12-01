@@ -133,7 +133,7 @@ internal static class SettingsReviewTests
         {
             window.Recorder("capture.Gif").Start();
             window.Recorder("capture.Gif").HandleKey(key, modifiers);
-            Check.That(window.Row("capture.Gif").MessageKind == SettingsMessageKind.None && preferences.CaptureKeys[CaptureMode.Gif] == expected,
+            Check.That(window.Row("capture.Gif").MessageKind is SettingsMessageKind.None or SettingsMessageKind.Warning && preferences.CaptureKeys[CaptureMode.Gif] == expected,
                 $"Capture rules: {expected} is accepted");
         }
 
@@ -292,6 +292,10 @@ internal static class SettingsReviewTests
         window.Close();
     }
 
+    // The folder is looked at on a worker thread; the answer is applied once the dispatcher has been pumped.
+    private static void Settle(SettingsWindow window) =>
+        Check.That(ShellTests.WaitUntil(() => !window.CheckingFolder), "Save folder: the check of the disk finishes");
+
     private static void SaveFolder()
     {
         File.Delete(ShellTests.SettingsFile);
@@ -313,6 +317,7 @@ internal static class SettingsReviewTests
             clock.Advance(0.5);
             Check.That(saves == 0, "Save folder: nor before the pause is over");
             clock.Advance(0.2);
+            Settle(window);
             Check.That(preferences.SaveDirectory == existing && saves == 1 && row.MessageKind == SettingsMessageKind.None,
                 "Save folder: a pause in typing stores the path once");
 
@@ -321,6 +326,7 @@ internal static class SettingsReviewTests
             window.SaveFolderBox.Focus();
             window.SaveFolderBox.Text = other;
             window.SearchBox.Focus();
+            Settle(window);
             Check.That(preferences.SaveDirectory == other && saves == 2, "Save folder: leaving the box stores the path at once");
             clock.Advance(1);
             Check.That(saves == 2, "Save folder: and the waiting timer does not store it again");
@@ -328,10 +334,12 @@ internal static class SettingsReviewTests
             var missing = Path.Combine(existing, "later", "shots");
             window.SaveFolderBox.Text = missing;
             window.CommitPending();
+            Settle(window);
             Check.That(preferences.SaveDirectory == missing && row.MessageKind == SettingsMessageKind.Info && row.Message == "This folder does not exist yet. It is created when a capture is saved.",
                 "Save folder: a folder that does not exist yet is stored with a note that it is created when saving");
             window.SaveFolderBox.Text = existing;
             window.CommitPending();
+            Settle(window);
             Check.That(preferences.SaveDirectory == existing && row.MessageKind == SettingsMessageKind.None, "Save folder: an existing folder clears the note");
 
             var before = saves;
@@ -339,6 +347,7 @@ internal static class SettingsReviewTests
             {
                 window.SaveFolderBox.Text = text;
                 window.CommitPending();
+            Settle(window);
                 Check.That(row.MessageKind == SettingsMessageKind.Error && row.Message == "Enter the full path of a folder." && preferences.SaveDirectory == existing,
                     $"Save folder: {label} is refused and the old folder stays");
             }
@@ -346,16 +355,19 @@ internal static class SettingsReviewTests
             {
                 window.SaveFolderBox.Text = Path.Combine(existing, "a?b");
                 window.CommitPending();
+            Settle(window);
                 Check.That(row.MessageKind == SettingsMessageKind.Error && row.Message!.StartsWith("This path contains characters") && preferences.SaveDirectory == existing,
                     "Save folder: a character that no folder name may have is refused");
                 window.SaveFolderBox.Text = existing + "\\x:y";
                 window.CommitPending();
+            Settle(window);
                 Check.That(row.MessageKind == SettingsMessageKind.Error && row.Message!.StartsWith("This path contains characters"), "Save folder: so is a colon after the drive");
                 var drive = "DEFGHIJKLMNOPQRSTUVWXYZ".FirstOrDefault(letter => !Directory.Exists(letter + ":\\"));
                 if (drive != default)
                 {
                     window.SaveFolderBox.Text = drive + ":\\Shots";
                     window.CommitPending();
+            Settle(window);
                     Check.That(row.MessageKind == SettingsMessageKind.Error && row.Message == "The drive of this path does not exist." && preferences.SaveDirectory == existing,
                         "Save folder: a drive that does not exist is refused");
                 }
@@ -364,14 +376,17 @@ internal static class SettingsReviewTests
             File.WriteAllText(file, "x");
             window.SaveFolderBox.Text = file;
             window.CommitPending();
+            Settle(window);
             Check.That(row.MessageKind == SettingsMessageKind.Error && row.Message == "This path is a file, not a folder." && preferences.SaveDirectory == existing,
                 "Save folder: a path that is a file is refused");
             Check.That(saves == before, "Save folder: a refused path writes nothing");
             window.SaveFolderBox.Text = other;
             window.CommitPending();
+            Settle(window);
             Check.That(row.MessageKind == SettingsMessageKind.None && preferences.SaveDirectory == other, "Save folder: a good path after a refusal clears the error");
             window.SaveFolderBox.Text = "  ";
             window.CommitPending();
+            Settle(window);
             Check.That(preferences.SaveDirectory == "" && row.MessageKind == SettingsMessageKind.None, "Save folder: an empty box means the default folder");
 
             window.SaveFolderBox.Text = existing;

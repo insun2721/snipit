@@ -91,6 +91,19 @@ internal static class UiLanguage
         ["GIF frames per second"] = "GIF 초당 프레임",
         ["GIF time limit (seconds)"] = "GIF 최대 녹화 시간 (초)",
         ["Combine duplicate GIF frames"] = "동일한 GIF 프레임 합치기",
+        ["GIF recording"] = "GIF 녹화", ["Recording"] = "녹화 중", ["Stop"] = "정지", ["Stop ({0})"] = "정지 ({0})",
+        ["{0} frames"] = "프레임 {0}개", ["Preparing GIF…"] = "GIF 준비 중…", ["No frames"] = "프레임 없음",
+        ["Could not record the GIF."] = "GIF를 녹화하지 못했습니다.", ["Nothing was recorded."] = "녹화된 내용이 없습니다.",
+        ["GIF preview"] = "GIF 미리보기", ["Play"] = "재생", ["Frame {0} / {1}"] = "프레임 {0} / {1}", ["Current frame"] = "현재 프레임",
+        ["Trim start"] = "시작 지점", ["Trim end"] = "끝 지점", ["{0} s"] = "{0}초", ["Trim"] = "자르기",
+        ["Length {0} · {1} frames · about {2}"] = "길이 {0} · 프레임 {1}개 · 예상 크기 약 {2}",
+        ["Whole recording: {0} · {1} frames"] = "전체 녹화: {0} · 프레임 {1}개",
+        ["Making the GIF…"] = "GIF를 만드는 중…", ["Cancelled."] = "취소했습니다.",
+        ["GIF copied to clipboard."] = "GIF를 클립보드에 복사했습니다.",
+        ["Drag to another app"] = "끌어다 놓기", ["Drag the GIF into another app"] = "GIF를 다른 앱으로 끌어다 놓으세요",
+        ["Save GIF"] = "GIF 저장", ["GIF image"] = "GIF 이미지",
+        ["This GIF has not been saved or copied. Close it anyway?"] = "저장하거나 복사하지 않은 GIF입니다. 그래도 닫을까요?",
+        ["Close anyway"] = "그래도 닫기", ["Keep it open"] = "계속 보기",
         ["Global capture shortcuts"] = "전역 캡처 단축키", ["Editor shortcuts"] = "편집 단축키",
         ["General"] = "일반", ["Shortcuts"] = "단축키", ["History"] = "기록", ["Updates"] = "업데이트", ["About"] = "정보",
         ["Search settings"] = "설정 검색", ["No settings match “{0}”."] = "“{0}”와 일치하는 설정이 없습니다.",
@@ -99,6 +112,12 @@ internal static class UiLanguage
         ["The quick card follows this; copy only always copies."] = "퀵 카드는 이 설정을 따르고, 복사만 하기는 항상 복사합니다.",
         ["Copies the result a moment after you stop editing."] = "편집을 멈추고 잠시 뒤 결과를 복사합니다.",
         ["Captures are kept in the recent captures strip and the history folder."] = "캡처는 최근 캡처 목록과 기록 폴더에 보관됩니다.",
+        ["Captures to keep"] = "보관할 캡처 수",
+        ["This capture was removed from the history, so your edits were saved as a new entry."] = "이 캡처가 기록에서 삭제되어, 편집 내용을 새 기록으로 저장했습니다.",
+        ["0 keeps everything. Lowering the number deletes the oldest captures as soon as you confirm it with Enter."] = "0이면 모두 보관합니다. 숫자를 줄이면 Enter로 확정하는 즉시 오래된 캡처가 삭제됩니다.",
+        ["Enter a whole number from 0 to 10000. The previous value stays in use."] = "0에서 10000 사이의 정수를 입력하세요. 이전 값이 계속 사용됩니다.",
+        ["Could not check this folder in time. It is stored as typed."] = "이 폴더를 제때 확인하지 못했습니다. 입력한 대로 저장합니다.",
+        ["This shortcut can take over a key other apps use (for example Ctrl+X to cut). Two modifiers such as Ctrl+Shift are safer."] = "다른 앱의 단축키(예: Ctrl+X 잘라내기)를 가로챌 수 있습니다. Ctrl+Shift 같은 두 개 조합을 권장합니다.",
         ["Check now"] = "지금 확인", ["Looks for a newer SnipIt Avalonia release now."] = "지금 새 SnipIt Avalonia 버전이 있는지 확인합니다.",
         ["Shortcut list"] = "단축키 목록", ["Show list"] = "목록 보기",
         ["Press ? in the editor to see every shortcut at any time."] = "편집기에서 ?를 누르면 언제든 모든 단축키를 볼 수 있습니다.",
@@ -171,6 +190,20 @@ internal static class UiLanguage
         ["This pattern cannot be used in file names. The previous pattern stays in use."] =
             "이 형식은 파일 이름에 쓸 수 없습니다. 이전 형식을 계속 사용합니다.",
         ["Pin"] = "핀", ["Pin to screen"] = "화면에 고정", ["Close"] = "닫기", ["Opacity"] = "투명도",
+        ["Beautify"] = "꾸미기", ["Beautify for sharing"] = "공유용 꾸미기", ["Presets"] = "프리셋", ["Details"] = "상세",
+        ["Clean"] = "깔끔", ["macOS"] = "macOS", ["Browser"] = "브라우저", ["Tilt left"] = "왼쪽 틸트", ["Tilt right"] = "오른쪽 틸트",
+        ["Isometric"] = "아이소메트릭", ["Background"] = "배경", ["Gradient {0}"] = "그라데이션 {0}", ["Color {0}"] = "단색 {0}",
+        ["Transparent"] = "투명", ["Blurred capture"] = "원본 흐림", ["Margin"] = "여백", ["Corners"] = "모서리",
+        ["Shadow"] = "그림자", ["None"] = "없음", ["Soft"] = "약", ["Medium"] = "중", ["Strong"] = "강",
+        ["Window frame"] = "창 테두리", ["macOS light"] = "macOS 밝음", ["macOS dark"] = "macOS 어두움",
+        ["Browser light"] = "브라우저 밝음", ["Browser dark"] = "브라우저 어두움", ["Windows 11"] = "Windows 11",
+        ["3D view"] = "3D 보기", ["From above"] = "위에서 보기", ["Reflection"] = "반사", ["Output ratio"] = "출력 비율",
+        ["Scale"] = "배율", ["Output {0} × {1} px"] = "출력 {0} × {1} px",
+        ["3D needs a capture of at least 200 px."] = "3D는 긴 변이 200px 이상인 캡처에서만 쓸 수 있습니다.",
+        ["Preparing…"] = "준비 중…", ["Close beautify"] = "꾸미기 닫기",
+        ["Transparent background is saved on white in this format."] = "이 형식에서는 투명 배경을 흰색으로 저장합니다.",
+        ["Output is limited to 8192 px, so the scale was lowered to {0}×."] = "출력은 8192px로 제한되어 배율을 {0}×로 낮췄습니다.",
+        ["Could not prepare the beautified image."] = "꾸민 이미지를 만들지 못했습니다.",
         ["Open in editor"] = "편집기에서 열기", ["Pinned capture"] = "고정된 캡처",
         ["Wheel to zoom, drag to move, double-click to close"] = "휠로 확대·축소, 드래그로 이동, 더블클릭으로 닫기",
         ["Copied to clipboard"] = "클립보드에 복사됨", ["Captured"] = "캡처됨",
@@ -231,6 +264,8 @@ internal static class UiLanguage
     };
 
     internal static string Get(string text) => Korean && Translations.TryGetValue(text, out var translation) ? translation : text;
+
+    internal static bool HasTranslation(string text) => Translations.ContainsKey(text);
 
     internal static void Apply(Control root)
     {

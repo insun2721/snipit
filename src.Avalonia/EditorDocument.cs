@@ -65,6 +65,42 @@ internal sealed class EditorDocument : IDisposable
         }
     }
 
+    // Opens the untouched image of a history entry with its saved annotations and crop. Nothing is put on the undo stack.
+    // Throws InvalidDataException when the edits do not fit the image.
+    internal static EditorDocument Open(byte[] data, HistoryEdits edits)
+    {
+        var document = Open(data);
+        try
+        {
+            var bounds = new DrawingRectangle(0, 0, document.pixels.Width, document.pixels.Height);
+            if (edits.Width != bounds.Width || edits.Height != bounds.Height)
+                throw new InvalidDataException("The saved edits belong to an image of another size.");
+            if (!HistorySidecar.FitsInside(edits.Region, bounds.Width, bounds.Height))
+                throw new InvalidDataException("The saved crop area is outside the image.");
+            document.marks.AddRange(edits.Marks.Select(Copy));
+            document.Region = edits.Region;
+            return document;
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+    }
+
+    // The annotations and crop as they are now, for saving next to the flat result.
+    internal HistoryEdits Edits => new([.. marks], Region, pixels.Width, pixels.Height);
+
+    // True when the result is the untouched image: no annotation and no crop.
+    internal bool IsUnedited => marks.Count == 0 && Region == new DrawingRectangle(0, 0, pixels.Width, pixels.Height);
+
+    // The image without annotations or crop.
+    internal byte[] ExportOriginal()
+    {
+        using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded.ToArray();
+    }
+
     private static WriteableBitmap NewBitmap(int width, int height) =>
         new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
 

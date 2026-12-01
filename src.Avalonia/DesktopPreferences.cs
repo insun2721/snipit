@@ -23,6 +23,8 @@ internal sealed class DesktopPreferences
     public AfterCaptureAction AfterCapture { get; set; } = AfterCaptureAction.QuickCard;
     public string FileNameTemplate { get; set; } = SnipIt.Desktop.FileNameTemplate.Default;
     public bool CaptureHistory { get; set; } = true;
+    // How many captures the history keeps (0 = all); the oldest ones beyond it are deleted.
+    public int HistoryLimit { get; set; } = SnipIt.Desktop.CaptureHistory.DefaultLimit;
     public bool IncludeCursor { get; set; }
     public bool CopyOnCapture { get; set; } = true;
     public bool PlayCaptureSound { get; set; }
@@ -88,14 +90,25 @@ internal sealed class DesktopPreferences
 
     internal void SetToolWidth(EditorTool tool, float width) => ToolWidths[tool.ToString()] = width;
 
-    // A shallow copy of every setting, and the way back to it. A change that cannot take effect is undone from a snapshot.
-    internal DesktopPreferences Snapshot() => (DesktopPreferences)MemberwiseClone();
+    // A copy of every setting, and the way back to it. A change that cannot take effect is undone from a snapshot.
+    // Dictionaries and lists are copied too, so changing one in place afterwards does not touch the snapshot.
+    internal DesktopPreferences Snapshot()
+    {
+        var copy = (DesktopPreferences)MemberwiseClone();
+        copy.ToolColors = new Dictionary<string, string>(ToolColors);
+        copy.ToolWidths = new Dictionary<string, float>(ToolWidths);
+        copy.ToolKeys = new Dictionary<EditorTool, Key>(ToolKeys);
+        copy.CaptureKeys = new Dictionary<CaptureMode, string>(CaptureKeys);
+        copy.ToolKeyCleanups = [.. ToolKeyCleanups.Select(entry => new ToolKeyCleanup { Tool = entry.Tool, From = entry.From, To = entry.To })];
+        return copy;
+    }
 
     internal void Restore(DesktopPreferences snapshot)
     {
+        var source = snapshot.Snapshot();
         foreach (var property in typeof(DesktopPreferences).GetProperties())
             if (property.CanWrite && property.GetIndexParameters().Length == 0)
-                property.SetValue(this, property.GetValue(snapshot));
+                property.SetValue(this, property.GetValue(source));
     }
 
     internal const Key FilmstripKey = Key.F;
@@ -166,6 +179,8 @@ internal sealed class DesktopPreferences
                 }
                 else if (!Enum.IsDefined(saved.AfterCapture))
                     saved.AfterCapture = AfterCaptureAction.QuickCard;
+                saved.HistoryLimit = saved.HistoryLimit < 0 ? SnipIt.Desktop.CaptureHistory.DefaultLimit
+                    : Math.Min(saved.HistoryLimit, SnipIt.Desktop.CaptureHistory.MaximumLimit);
                 saved.ToolColors ??= [];
                 saved.ToolWidths ??= [];
                 if (!Enum.IsDefined(saved.LastCaptureMode) || saved.LastCaptureMode == CaptureMode.LastSilent)
@@ -200,5 +215,13 @@ internal sealed class DesktopPreferences
         {
             File.Delete(temporary);
         }
+    }
+
+    // Beautify: the style used last, restored the next time the panel opens. Values from a hand-edited file are normalized.
+    private BeautifyStyle lastBeautify = BeautifyStyle.Default;
+    public BeautifyStyle LastBeautifyStyle
+    {
+        get => lastBeautify;
+        set => lastBeautify = (value ?? BeautifyStyle.Default).Normalized();
     }
 }

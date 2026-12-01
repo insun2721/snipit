@@ -65,6 +65,10 @@ internal static class HardcodedColorTests
         [
             (new(@"^\s*\(""(?:Red|Blue|Green|Amber|Black|White)"", (?:Color\.FromRgb\(\d+, \d+, \d+\)|Colors\.White)\),?\s*$"), "annotation color palette"),
         ],
+        ["BeautifyPanel.cs"] =
+        [
+            (new(@"static Color Swatch\(uint argb\) => Color\.FromUInt32\(argb\);"), "background swatches show the colors of the rendered backgrounds"),
+        ],
         ["EditorWindow.InlineText.cs"] =
         [
             (new(@"static readonly IBrush (?:Light|Dark)TextField = new SolidColorBrush\(Color\.FromRgb\(\d+, \d+, \d+\)\);"),
