@@ -41,6 +41,8 @@ internal static class UiLanguage
         ["Capture copied to clipboard."] = "캡처를 클립보드에 복사했습니다.",
         ["Capture copied to clipboard"] = "캡처를 클립보드에 복사했습니다",
         ["No image on the clipboard."] = "클립보드에 이미지가 없습니다.",
+        ["Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt."] =
+            "시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 SnipIt을 허용한 뒤, SnipIt을 종료하고 다시 열어 주세요.",
         ["Capture cancelled."] = "캡처를 취소했습니다.", ["Crop applied."] = "자르기를 적용했습니다.",
         ["Edit undone."] = "편집을 실행 취소했습니다.", ["Edit reapplied."] = "편집을 다시 적용했습니다.",
         ["Enter text"] = "텍스트 입력",

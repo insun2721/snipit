@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace SnipIt.Desktop;
 
@@ -15,6 +17,23 @@ internal static class PlatformCapture
 
         throw new PlatformNotSupportedException("Screen capture is available on Windows, macOS and Linux.");
     }
+
+    [SupportedOSPlatform("macos")]
+    internal static bool RequestMacScreenCaptureAccess()
+    {
+        if (CGPreflightScreenCaptureAccess())
+            return true;
+        CGRequestScreenCaptureAccess();
+        return CGPreflightScreenCaptureAccess();
+    }
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool CGPreflightScreenCaptureAccess();
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool CGRequestScreenCaptureAccess();
 
     private static async Task<byte[]?> CaptureMacAsync(CancellationToken cancellationToken)
     {

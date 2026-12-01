@@ -104,9 +104,18 @@ internal sealed partial class EditorWindow
     private async Task CaptureAsync(CaptureMode mode, bool editOnEscape)
     {
         var cancellationToken = closing.Token;
+        if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
+        {
+            ShowEditor();
+            SetStatus("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
+            return;
+        }
+
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
-            : (await PlatformCapture.CaptureAsync(cancellationToken), false);
+            : (OperatingSystem.IsMacOS()
+                ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
+                : await PlatformCapture.CaptureAsync(cancellationToken), false);
 
         if (bytes is null)
         {
@@ -143,6 +152,28 @@ internal sealed partial class EditorWindow
         {
             await CopyImageAsync(bytes);
             SetStatus("Capture copied to clipboard.");
+        }
+    }
+
+    private async Task<byte[]?> CaptureWithEditorHiddenAsync(
+        Func<CancellationToken, Task<byte[]?>> capture, CancellationToken cancellationToken)
+    {
+        var restoreEditor = IsVisible;
+        var visibleToast = captureToast?.IsVisible == true;
+        captureToast?.Close();
+        if (restoreEditor)
+            Hide();
+
+        try
+        {
+            if (restoreEditor || visibleToast)
+                await Task.Delay(180, cancellationToken);
+            return await capture(cancellationToken);
+        }
+        finally
+        {
+            if (restoreEditor && !cancellationToken.IsCancellationRequested)
+                Show();
         }
     }
 
