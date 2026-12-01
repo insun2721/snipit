@@ -1,6 +1,12 @@
+<p align="center">
+  <img src="docs/assets/main-banner.png" alt="SnipIt — 캡처, 편집, 공유" width="100%">
+</p>
+
 # SnipIt
 
 SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요한 부분만 잘라 바로 공유할 수 있는 데스크톱 앱입니다. Windows 배포본과 macOS Apple Silicon·Linux x64 미리보기를 제공합니다.
+
+![SnipIt v2.7.1 편집기에서 이미지 자르기와 캡처 기록을 보는 화면](docs/assets/snipit-editor.png)
 
 ## 다운로드
 
@@ -22,6 +28,13 @@ Linux 미리보기는 WSL에서 모의 캡처를 확인했습니다. 일반 Linu
 - **캡처 기록** — 편집기 오른쪽에서 이전 캡처를 열고, 하나씩 또는 여러 개를 선택해 삭제할 수 있습니다. Windows의 기록은 기본적으로 `%LOCALAPPDATA%\SnipIt.Avalonia\History`에 PNG로 저장됩니다.
 - **텍스트 인식(OCR)** — Windows에서는 설치된 Windows OCR 언어를 사용합니다. macOS와 Linux에서 OCR을 쓰려면 Tesseract가 필요합니다.
 - **사일런트 캡처와 트레이** — 편집기를 띄우지 않고 캡처를 복사할 수 있습니다. Windows에서는 창을 닫아도 트레이에서 캡처 단축키를 사용할 수 있으며, 설정에서 로그인 시 실행과 트레이에서 시작을 조절할 수 있습니다.
+
+<details>
+  <summary>기존 Windows 편집기 화면</summary>
+
+  ![이전 Windows 편집기의 캡처 도구와 기록 화면](docs/assets/snipit-editor-classic.png)
+
+</details>
 
 ### Windows 기본 캡처 단축키
 
