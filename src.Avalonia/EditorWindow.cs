@@ -145,13 +145,7 @@ internal sealed partial class EditorWindow : Window
             ApplyPreferences();
             HistoryPanel.Reload();
             if (!string.IsNullOrWhiteSpace(initialPath))
-                await RunAsync(async () =>
-                {
-                    ShowImage(await File.ReadAllBytesAsync(initialPath, closing.Token));
-                    historyEntry = CaptureHistory.List().FirstOrDefault(entry => Path.GetFullPath(initialPath) == entry.Path);
-                    if (historyEntry is not null)
-                        HistoryPanel.Reload(historyEntry);
-                });
+                await OpenImagePathAsync(initialPath);
         };
         Closed += (_, _) =>
         {
@@ -343,6 +337,21 @@ internal sealed partial class EditorWindow : Window
                 break;
             }
         }
+    }
+
+    private Task OpenImagePathAsync(string path) => RunAsync(async () =>
+    {
+        ShowImage(await File.ReadAllBytesAsync(path, closing.Token));
+        historyEntry = CaptureHistory.List().FirstOrDefault(entry => Path.GetFullPath(path) == entry.Path);
+        if (historyEntry is not null)
+            HistoryPanel.Reload(historyEntry);
+    });
+
+    internal async Task ActivateExistingAsync(string? path)
+    {
+        ShowEditor();
+        if (!string.IsNullOrWhiteSpace(path))
+            await OpenImagePathAsync(path);
     }
 
     internal void ShowEditor()

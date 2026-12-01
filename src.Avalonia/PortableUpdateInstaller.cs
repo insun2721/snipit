@@ -19,6 +19,32 @@ internal static class PortableUpdateInstaller
     private sealed record Installation(string Directory, string ExecutablePath, string ArchiveRoot);
 
     internal static bool CanInstall => GetInstallation() is not null;
+    internal static bool IsRestart => Environment.GetEnvironmentVariable(StartupMarker) is not null;
+
+    // Only the update helper should start this installation while it is being replaced.
+    // Check the helper's start time so a stale lock cannot block later launches.
+    internal static bool IsRestartPending()
+    {
+        if (GetInstallation() is not { } installation)
+            return false;
+
+        try
+        {
+            var owner = File.ReadAllLines(installation.Directory + ".update-lock");
+            if (owner.Length != 2 || !int.TryParse(owner[0], out var pid) || !long.TryParse(owner[1], out var started))
+                return false;
+            using var helper = Process.GetProcessById(pid);
+            // Linux estimates boot time per process, so independent start-time readings can differ.
+            var actual = helper.StartTime.ToUniversalTime().Ticks;
+            return started >= actual - TimeSpan.TicksPerSecond && started <= actual + TimeSpan.TicksPerSecond &&
+                !helper.HasExited;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
 
     private static Installation? GetInstallation()
     {
@@ -71,11 +97,14 @@ internal static class PortableUpdateInstaller
                 ownsLock = true;
 
             var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = parent };
-            foreach (var argument in new[] { "-c", ApplyScript, "snipit-update", stage, installation.Directory,
+            // Windows checkouts may put CRLF in the raw shell script literal.
+            foreach (var argument in new[] { "-c", ApplyScript.ReplaceLineEndings("\n"), "snipit-update", stage, installation.Directory,
                 previous, installation.ExecutablePath, Environment.ProcessId.ToString(), log })
                 start.ArgumentList.Add(argument);
             token.ThrowIfCancellationRequested();
             helper = Process.Start(start) ?? throw new IOException("Could not start the update helper.");
+            await File.WriteAllTextAsync(updateLock,
+                FormattableString.Invariant($"{helper.Id}\n{helper.StartTime.ToUniversalTime().Ticks}\n"), token).ConfigureAwait(false);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             while (!File.Exists(Path.Combine(stage, "ready")))
@@ -189,6 +218,8 @@ internal static class PortableUpdateInstaller
         fi
 
         restart_previous() {
+            trap - 0
+            cleanup
             "$target/$executable" >/dev/null 2>&1 &
         }
 

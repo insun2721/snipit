@@ -30,6 +30,23 @@ internal static class Program
                 editor.ShowEditor();
         }));
 
+        var restarting = !OperatingSystem.IsWindows() && PortableUpdateInstaller.IsRestart;
+        using var portableInstance = OperatingSystem.IsWindows() ? null : new PortableSingleInstance(DesktopPreferences.Storage, restarting);
+        if (portableInstance is { IsPrimary: false })
+        {
+            if (!restarting)
+                portableInstance.ActivateExisting(args.FirstOrDefault());
+            return;
+        }
+        if (!OperatingSystem.IsWindows() && !restarting && PortableUpdateInstaller.IsRestartPending())
+            return;
+        portableInstance?.Listen(path => Dispatcher.UIThread.Post(async () =>
+        {
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime
+                { MainWindow: EditorWindow editor })
+                await editor.ActivateExistingAsync(path);
+        }));
+
         var builder = AppBuilder.Configure<App>().UsePlatformDetect();
         if (OperatingSystem.IsLinux() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
             && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
