@@ -2,9 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
-#if AVALONIA
 using System.Runtime.InteropServices;
-#endif
 using System.Text.Json;
 
 namespace SnipIt.Services;
@@ -15,25 +13,11 @@ internal sealed record PreparedUpdate(UpdateRelease Release, string Path, string
 
 internal sealed class GitHubUpdateClient(HttpClient http)
 {
-#if AVALONIA
     private const string Repository = "insun2721/snipit";
-#else
-    private const string Repository = "svrforum/snipit";
-#endif
-    internal const string LatestUrl = $"https://api.github.com/repos/{Repository}/releases/latest";
     private const long MaxDownloadBytes = 300L * 1024 * 1024;
-#if AVALONIA
     internal const string ExecutableAsset = "SnipIt-Avalonia.exe";
     private const string CheckUrl = $"https://api.github.com/repos/{Repository}/releases?per_page=30";
-#elif WINUI
-    internal const string ExecutableAsset = "SnipIt-WinUI.exe";
-    private const string CheckUrl = LatestUrl;
-#else
-    internal const string ExecutableAsset = "SnipIt.exe";
-    private const string CheckUrl = LatestUrl;
-#endif
 
-#if AVALONIA
     internal static string? PlatformAsset => SelectPlatformAsset(
         OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), OperatingSystem.IsLinux(),
         RuntimeInformation.ProcessArchitecture);
@@ -46,24 +30,17 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         if (linux && architecture == Architecture.X64) return "SnipIt-Avalonia-linux-x64.tar.gz";
         return null;
     }
-#endif
 
     internal static Version? ParseVersion(string tag) =>
         Version.TryParse(tag.TrimStart('v', 'V'), out var version) && version.Build >= 0
             ? new Version(version.Major, version.Minor, version.Build, Math.Max(version.Revision, 0)) : null;
 
-    internal static UpdateRelease? ParseRelease(string json, Version current, bool allowSameVersion = false)
-    {
-        using var document = JsonDocument.Parse(json);
-        return ParseRelease(document.RootElement, current, allowSameVersion, ExecutableAsset);
-    }
-
-    private static UpdateRelease? ParseRelease(JsonElement root, Version current, bool allowSameVersion, string assetName)
+    private static UpdateRelease? ParseRelease(JsonElement root, Version current, string assetName)
     {
         if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
         var tag = root.GetProperty("tag_name").GetString() ?? "";
         var version = ParseVersion(tag);
-        if (version == null || version < current || (version == current && !allowSameVersion)) return null;
+        if (version == null || version <= current) return null;
         var assets = root.GetProperty("assets").EnumerateArray().ToArray();
         var package = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == assetName);
         var sums = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == "SHA256SUMS.txt");
@@ -94,11 +71,9 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         return request;
     }
 
-    internal async Task<UpdateRelease?> CheckAsync(Version current, CancellationToken token, bool allowSameVersion = false)
+    internal async Task<UpdateRelease?> CheckAsync(Version current, CancellationToken token)
     {
-#if AVALONIA
         if (PlatformAsset is not { } assetName) return null;
-#endif
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         using var request = Request(CheckUrl);
@@ -106,7 +81,6 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         var json = await ReadLimitedText(response, 1024 * 1024, timeout.Token).ConfigureAwait(false);
-#if AVALONIA
         using var document = JsonDocument.Parse(json);
         var candidate = document.RootElement.EnumerateArray()
             .Where(release => !release.GetProperty("draft").GetBoolean() && !release.GetProperty("prerelease").GetBoolean())
@@ -116,10 +90,7 @@ internal sealed class GitHubUpdateClient(HttpClient http)
                 .Any(asset => asset.GetProperty("name").GetString() == "SHA256SUMS.txt"))
             .OrderByDescending(release => ParseVersion(release.GetProperty("tag_name").GetString() ?? ""))
             .FirstOrDefault();
-        return candidate.ValueKind == JsonValueKind.Undefined ? null : ParseRelease(candidate, current, allowSameVersion, assetName);
-#else
-        return ParseRelease(json, current, allowSameVersion);
-#endif
+        return candidate.ValueKind == JsonValueKind.Undefined ? null : ParseRelease(candidate, current, assetName);
     }
 
     private static async Task<string> ReadLimitedText(HttpResponseMessage response, int limit, CancellationToken token)
@@ -135,8 +106,6 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         }
         return System.Text.Encoding.UTF8.GetString(output.ToArray());
     }
-
-    internal static string ParseChecksum(string text) => ParseChecksum(text, ExecutableAsset);
 
     private static string ParseChecksum(string text, string assetName)
     {

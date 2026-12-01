@@ -12,6 +12,8 @@ SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요
 
 [최신 SnipIt 릴리즈](https://github.com/insun2721/snipit/releases/latest)
 
+현재 소스와 새 릴리즈는 Windows, macOS, Linux에서 사용하는 하나의 앱을 기준으로 합니다. 이전 Windows용 WPF 또는 WinUI 버전에서 전환하려면 아래 Windows x64 파일을 직접 내려받으세요.
+
 | 운영체제 | 배포본 | 실행 방법 |
 | --- | --- | --- |
 | Windows x64 | [포터블 실행 파일](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia.exe) | 내려받은 실행 파일을 바로 실행합니다. .NET 설치가 필요하지 않습니다. |

@@ -19,11 +19,7 @@ internal sealed class SingleInstance : IDisposable
             ? "default"
             : Path.GetFullPath(profile).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
-#if AVALONIA
         var name = @"Local\SnipIt.Avalonia." + hash;
-#else
-        var name = @"Local\SnipIt.WinUI." + hash;
-#endif
         // Create the event first so a second launch can signal during primary startup.
         activation = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Activate");
         mutex = new Mutex(true, name, out var created);

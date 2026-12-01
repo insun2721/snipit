@@ -5,9 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>SnipIt-Avalonia</AssemblyName>
-    <ApplicationIcon>../src/Assets/icon.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
     <Version>2.7.8</Version>
-    <DefineConstants>$(DefineConstants);AVALONIA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
@@ -17,12 +16,7 @@
     <PackageReference Include="KGySoft.Drawing.SkiaSharp" Version="10.0.1" />
     <PackageReference Include="System.Drawing.Common" Version="9.0.12" />
     <PackageReference Include="Tmds.DBus" Version="0.95.2" />
-    <AvaloniaResource Include="../src/Assets/brand-icon.png" Link="Assets/brand-icon.png" />
-    <AvaloniaResource Include="../src/Assets/icon.ico" Link="Assets/icon.ico" />
-    <Compile Include="../src/Utils/HighlighterStroke.cs" Link="Shared/HighlighterStroke.cs" />
-    <Compile Include="../src/Services/GitHubUpdateClient.cs" Link="Shared/GitHubUpdateClient.cs" />
-    <Compile Include="../src/Services/UpdateInstaller.cs" Link="Shared/UpdateInstaller.cs" />
-    <Compile Include="../src.WinUI/Services/SingleInstance.cs" Link="Shared/SingleInstance.cs" />
-    <Compile Include="../src/Utils/CropSelection.cs" Link="Shared/CropSelection.cs" />
+    <AvaloniaResource Include="Assets/brand-icon.png" />
+    <AvaloniaResource Include="Assets/icon.ico" />
   </ItemGroup>
 </Project>

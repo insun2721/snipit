@@ -17,7 +17,7 @@ try {
     $install = Join-Path $testRoot '설치 경로'
     $staging = Join-Path $testRoot 'download'
     New-Item -ItemType Directory $install,$staging | Out-Null
-    $target = Join-Path $install 'SnipIt.exe'
+    $target = Join-Path $install 'SnipIt-Avalonia.exe'
     $payload = Join-Path $staging 'SnipIt.update.exe'
     $helper = Join-Path $staging 'UpdateHost.exe'
     Copy-Item (Join-Path $testRoot 'old\UpdateFixture.exe') $target

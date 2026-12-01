@@ -9,13 +9,9 @@ internal static class UpdateInstaller
     {
         get
         {
-#if WINUI && SNIPIT_SINGLEFILE
-            return true;
-#else
 #pragma warning disable IL3000
             return string.IsNullOrEmpty(typeof(UpdateInstaller).Assembly.Location);
 #pragma warning restore IL3000
-#endif
         }
     }
 

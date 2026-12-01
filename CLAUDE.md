@@ -1,53 +1,20 @@
 # CLAUDE.md
 
-이 파일은 Claude Code가 이 프로젝트 작업 시 참고하는 가이드입니다.
+## 빌드와 검증
 
-## 빌드 명령어
-
-```bash
-# 빌드
-$HOME/.dotnet/dotnet build src/WinCapture.csproj -c Release
-
-# 배포 (단일 실행 파일)
-$HOME/.dotnet/dotnet publish src/WinCapture.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ../Publish
+```sh
+dotnet build SnipIt.sln -c Release
+dotnet run --project tests/SnipIt.Regression -c Release
+python scripts/build-snipit.py win-x64
 ```
 
-## 릴리즈 가이드
+- `src.Avalonia/`에는 Windows, macOS, Linux에서 사용하는 SnipIt 앱 소스와 리소스가 있습니다.
+- `scripts/build-snipit.py`는 소스와 리소스를 기준으로 세 자리 빌드 버전을 관리합니다. 대상은 `win-x64`, `linux-x64`, `osx-x64`, `osx-arm64`입니다.
+- `scripts/package-macos.py`는 게시 디렉터리를 `SnipIt.app` 아카이브로 포장합니다.
+- 회귀 검사와 격리 프로필 사용 방법은 [테스트 안내](tests/README.md)에 있습니다.
 
-### GitHub 릴리즈 생성 시 주의사항
-- 릴리즈 노트에 `🤖 Generated with Claude Code` 문구 포함하지 않음
-- 커밋 메시지에는 포함해도 됨
+## 릴리즈
 
-### 릴리즈 노트 형식 예시
-```
-## SnipIt vX.X.X - 제목
+정식 패키지는 `vX.Y.Z` 태그와 프로젝트 버전이 일치하는 깨끗한 체크아웃에서 `--release`를 사용해 빌드합니다. 태그 빌드의 `SnipIt-packages` 아티팩트에는 네 가지 배포 파일과 `SHA256SUMS.txt`가 들어갑니다. 자동 업데이트가 사용하므로 배포 파일명은 [README](README.md)의 다운로드 목록대로 유지합니다.
 
-### 새로운 기능
-- 기능 설명
-
-### 수정된 버그
-- 버그 수정 내용
-
-### VirusTotal 검사 결과
-- X/70 탐지 (필요시 오탐 설명)
-
-### 다운로드
-- `SnipIt.exe` - Windows 10/11 64bit (별도 런타임 설치 불필요)
-```
-
-## 프로젝트 구조
-
-- `src/` - 소스 코드
-  - `Services/` - 핵심 서비스 (캡처, 히스토리, 핫키 등)
-  - `Views/` - WPF 윈도우 및 XAML
-  - `ViewModels/` - MVVM ViewModel
-  - `Utils/` - 유틸리티 클래스
-  - `Models/` - 데이터 모델
-- `Publish/` - 빌드 출력 (SnipIt.exe)
-
-## 기술 스택
-
-- .NET 9.0 / C# 13
-- WPF + Windows Forms (하이브리드)
-- CommunityToolkit.Mvvm
-- AnimatedGif (GIF 녹화)
+릴리즈 제목은 `SnipIt vX.Y.Z`로 작성하고, 실제 변경 내역과 검증 범위를 설명합니다. 릴리즈 노트에는 `🤖 Generated with Claude Code` 문구를 넣지 않습니다.

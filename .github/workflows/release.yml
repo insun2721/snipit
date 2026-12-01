@@ -1,4 +1,4 @@
-name: Build and release both editions
+name: Build SnipIt packages
 on:
   push:
     branches: [main]
@@ -8,72 +8,92 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-2022
-    permissions:
-      contents: write
+  build:
+    name: SnipIt (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+            asset: SnipIt-Avalonia.exe
+          - rid: linux-x64
+            runner: ubuntu-latest
+            asset: SnipIt-Avalonia-linux-x64.tar.gz
+          - rid: osx-x64
+            runner: ubuntu-latest
+            asset: SnipIt-macos-x64.tar.gz
+          - rid: osx-arm64
+            runner: ubuntu-latest
+            asset: SnipIt-Avalonia-macos-arm64.tar.gz
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/*:Zone.Identifier
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
-      - name: Identify standalone Avalonia release
-        id: edition
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          if (Test-Path -LiteralPath "docs/releases/avalonia-$env:GITHUB_REF_NAME.md") {
-            'avalonia=true' >> $env:GITHUB_OUTPUT
-          }
-      - name: Verify release tag matches both project versions
-        if: startsWith(github.ref, 'refs/tags/') && steps.edition.outputs.avalonia != 'true'
-        shell: pwsh
-        run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Use a stable vMAJOR.MINOR.PATCH tag.' }
-          foreach ($project in @('src/WinCapture.csproj','src.WinUI/SnipIt.WinUI.csproj')) {
-            [xml]$xml = Get-Content $project
-            if (@($xml.Project.PropertyGroup.Version) -notcontains $version) { throw "Version mismatch: $project" }
-          }
-      - name: Editor core regression
-        if: steps.edition.outputs.avalonia != 'true'
-        run: dotnet run --project tests/SnipIt.WinUI.CoreTests -c Release
-      - name: WPF and updater regression
-        if: steps.edition.outputs.avalonia != 'true'
-        run: dotnet run --project tests/SnipIt.Regression -c Release
-      - name: Build WPF and WinUI with checksums
-        if: steps.edition.outputs.avalonia != 'true'
-        shell: pwsh
-        run: ./build-dual.ps1 -Output "$env:RUNNER_TEMP/release"
-      - uses: actions/upload-artifact@v4
-        if: steps.edition.outputs.avalonia != 'true'
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - uses: actions/setup-python@v6
         with:
-          name: SnipIt-WPF-and-WinUI
-          path: |
-            ${{ runner.temp }}/release/SnipIt.exe
-            ${{ runner.temp }}/release/SnipIt-WinUI.exe
-            ${{ runner.temp }}/release/SHA256SUMS.txt
-            ${{ runner.temp }}/release/EDITIONS.txt
-      - name: Publish both editions together
-        if: startsWith(github.ref, 'refs/tags/') && steps.edition.outputs.avalonia != 'true'
-        shell: pwsh
+          python-version: '3.12'
+      - name: Run regression checks
+        if: matrix.rid == 'win-x64' || matrix.rid == 'linux-x64'
+        run: dotnet run --project tests/SnipIt.Regression -c Release
+      - name: Build and package
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          RID: ${{ matrix.rid }}
+          ASSET: ${{ matrix.asset }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          $notes = "docs/releases/$tag.md"
-          if (!(Test-Path $notes)) { throw "Release notes missing: $notes" }
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "SnipIt $tag — WPF + WinUI" --notes-file $notes
-            if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed' }
-          }
-          gh release upload $tag "$env:RUNNER_TEMP/release/SnipIt.exe" "$env:RUNNER_TEMP/release/SnipIt-WinUI.exe" "$env:RUNNER_TEMP/release/SHA256SUMS.txt" "$env:RUNNER_TEMP/release/EDITIONS.txt" --clobber --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed' }
-          gh release edit $tag --draft=false --latest --notes-file $notes --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
+          publish=".snipit-build/ci/publish/SnipIt-Avalonia-$RID"
+          output=".snipit-build/ci/assets/$ASSET"
+          flags=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            flags+=(--release)
+          fi
+          python scripts/build-snipit.py "$RID" --output "$publish" "${flags[@]}"
+          mkdir -p "$(dirname "$output")"
+          case "$RID" in
+            win-x64) cp "$publish/SnipIt-Avalonia.exe" "$output" ;;
+            linux-x64)
+              test -x "$publish/SnipIt-Avalonia"
+              tar --format=ustar --exclude='*.pdb' -czf "$output" -C "$(dirname "$publish")" "$(basename "$publish")"
+              ;;
+            osx-*) python scripts/package-macos.py "$publish" "$output" --arch "${RID#osx-}" ;;
+          esac
+      - name: Test Windows updater helper
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: ./tests/Test-UpdateHelper.ps1 -SnipItExe ./.snipit-build/ci/assets/SnipIt-Avalonia.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnipIt-platform-${{ matrix.rid }}
+          path: .snipit-build/ci/assets/${{ matrix.asset }}
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+  checksums:
+    name: Collect packages and checksums
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SnipIt-platform-*
+          merge-multiple: true
+          path: packages
+      - name: Generate SHA-256 manifest
+        working-directory: packages
+        run: |
+          sha256sum SnipIt-Avalonia.exe SnipIt-Avalonia-linux-x64.tar.gz \
+            SnipIt-macos-x64.tar.gz SnipIt-Avalonia-macos-arm64.tar.gz > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnipIt-packages
+          path: packages/
+          if-no-files-found: error
+          overwrite: true
