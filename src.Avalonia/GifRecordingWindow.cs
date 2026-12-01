@@ -12,8 +12,8 @@ internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button stopButton = new() { Content = "Stop" };
-    private readonly Button save = new() { Content = "Save GIF", IsEnabled = false };
+    private readonly Button stopButton = new() { Content = UiLanguage.Get("Stop") };
+    private readonly Button save = new() { Content = UiLanguage.Get("Save GIF"), IsEnabled = false };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly PixelRect area;
     private IReadOnlyList<(byte[] Png, int Delay)>? animation;
@@ -41,7 +41,7 @@ internal sealed class GifRecordingWindow : Window
         Position = new PixelPoint(Math.Clamp(area.X, work.X, right),
             above >= work.Y ? above : Math.Min(bottom, Math.Max(work.Y, area.Bottom + 8)));
 
-        var cancel = new Button { Content = "Close" };
+        var cancel = new Button { Content = UiLanguage.Get("Close") };
         Content = new StackPanel { Margin = new Thickness(10), Orientation = Orientation.Horizontal,
             Spacing = 8, Children = { status, stopButton, save, cancel } };
         stopButton.Click += (_, _) => Stop();
@@ -53,7 +53,7 @@ internal sealed class GifRecordingWindow : Window
             {
                 await Task.Delay(200, closing);
                 var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
-                status.Text = "Recording";
+                status.Text = UiLanguage.Get("Recording");
                 var duration = Math.Clamp(preferences.GifMaxSeconds, 1, 180);
                 animation = await Task.Run(() => Record(area, fps, preferences.IncludeCursor, duration,
                     preferences.SkipDuplicateGifFrames, stop.Token, closing), closing);
@@ -62,11 +62,11 @@ internal sealed class GifRecordingWindow : Window
                     animation = null;
                     return;
                 }
-                status.Text = animation.Count == 0 ? "No frames" : $"{animation.Count} frames";
+                status.Text = animation.Count == 0 ? UiLanguage.Get("No frames") : UiLanguage.Format("{0} frames", animation.Count);
                 save.IsEnabled = animation.Count > 0;
             }
             catch (OperationCanceledException) { if (!closed) Close(); }
-            catch (Exception exception) { if (!closed) status.Text = exception.Message; }
+            catch (Exception exception) { if (!closed) status.Text = UiLanguage.Get(exception.Message); }
             finally
             {
                 stopButton.IsEnabled = false;
@@ -89,7 +89,7 @@ internal sealed class GifRecordingWindow : Window
         if (stopButton.IsEnabled)
         {
             stop.Cancel();
-            status.Text = "Preparing GIF…";
+            status.Text = UiLanguage.Get("Preparing GIF…");
         }
     }
 
@@ -102,8 +102,8 @@ internal sealed class GifRecordingWindow : Window
         {
             using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Save GIF recording", SuggestedFileName = "SnipIt.gif", DefaultExtension = "gif",
-                FileTypeChoices = [new FilePickerFileType("GIF image") { Patterns = ["*.gif"] }]
+                Title = UiLanguage.Get("Save GIF recording"), SuggestedFileName = "SnipIt.gif", DefaultExtension = "gif",
+                FileTypeChoices = [new FilePickerFileType(UiLanguage.Get("GIF image")) { Patterns = ["*.gif"] }]
             });
             if (file is null || animation is null)
                 return;
@@ -113,7 +113,7 @@ internal sealed class GifRecordingWindow : Window
             if (stream.CanSeek)
                 stream.SetLength(0);
             await stream.WriteAsync(data);
-            status.Text = "Saved";
+            status.Text = UiLanguage.Get("Saved");
         }
         catch (Exception exception) { if (!closed) status.Text = exception.Message; }
         finally { if (!closed) save.IsEnabled = true; }

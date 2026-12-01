@@ -141,6 +141,22 @@
     <Style Selector="Path.lineIcon.pencilGlyph">
       <Setter Property="Stroke" Value="#6844B7" />
     </Style>
+    <Style Selector="Border.keyBadge">
+      <Setter Property="Background" Value="#F0F4FA" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinWidth" Value="20" />
+    </Style>
+    <Style Selector="Border.keyBadge > TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.tool:checked Border.keyBadge">
+      <Setter Property="Background" Value="White" />
+    </Style>
+    <Style Selector="ToggleButton:disabled Border.keyBadge">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
     </Style>
@@ -212,6 +228,7 @@
                 <MenuItem x:Name="FitItem" Header="Fit image to window" />
                 <MenuItem x:Name="ActualSizeItem" Header="Actual size (100%)" />
                 <MenuItem x:Name="SettingsItem" Header="Settings" />
+                <MenuItem x:Name="ShortcutsItem" Header="Keyboard shortcuts" />
                 <MenuItem x:Name="UpdatesItem" Header="Check for updates" />
               </MenuFlyout>
             </Button.Flyout>
@@ -276,7 +293,7 @@
                 <TextBlock x:Name="ToolHint" Classes="muted toolHint" TextWrapping="Wrap" />
                 <StackPanel x:Name="ColorOptions" Spacing="5" IsVisible="False">
                   <TextBlock Text="Color" Classes="muted" />
-                  <WrapPanel x:Name="ColorPalette" ItemSpacing="3" LineSpacing="3" />
+                  <WrapPanel x:Name="ColorPalette" ItemSpacing="0" LineSpacing="3" />
                 </StackPanel>
                 <StackPanel x:Name="WidthOptions" Spacing="4" IsVisible="False">
                   <TextBlock Text="Width (px)" Classes="muted" />
@@ -356,7 +373,7 @@
                            TextWrapping="Wrap" />
                 <TextBlock Text="Open an image to edit, or use the shortcut." Classes="muted"
                            TextWrapping="Wrap" TextAlignment="Center" />
-                <Border Background="{StaticResource AccentWashBrush}" CornerRadius="8" Padding="9,4"
+                <Border x:Name="ShortcutBadge" Background="{StaticResource AccentWashBrush}" CornerRadius="8" Padding="9,4"
                         HorizontalAlignment="Center">
                   <TextBlock x:Name="CaptureShortcutLabel" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
                 </Border>

@@ -26,6 +26,9 @@ internal sealed partial class EditorWindow : Window
     private readonly CancellationTokenSource closing = new();
     private readonly DesktopPreferences preferences = DesktopPreferences.Load();
     private readonly Dictionary<EditorTool, ToggleButton> toolButtons = [];
+    private readonly Dictionary<EditorTool, Border> toolKeyBadges = [];
+    private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(6) };
+    private string shortcutNote = "";
     private Bitmap? clipboardBitmap;
     private WindowsCaptureShortcuts? windowsShortcuts;
     private byte[]? lastSilentCapture;
@@ -52,11 +55,7 @@ internal sealed partial class EditorWindow : Window
             ? "avares://SnipIt-Avalonia/Assets/icon.ico"
             : "avares://SnipIt-Avalonia/Assets/brand-icon.png")))
             Icon = new WindowIcon(icon);
-        var captureShortcut = OperatingSystem.IsMacOS() ? "⌘⇧C" : "Ctrl+Shift+C";
-        ToolTip.SetTip(CaptureButton, $"Select an area ({captureShortcut})");
-        ToolTip.SetTip(UndoButton, OperatingSystem.IsMacOS() ? "Undo (⌘Z)" : "Undo (Ctrl+Z)");
-        ToolTip.SetTip(RedoButton, OperatingSystem.IsMacOS() ? "Redo (⌘⇧Z)" : "Redo (Ctrl+Y)");
-        CaptureShortcutLabel.Text = captureShortcut;
+        CaptureShortcutLabel.Text = OperatingSystem.IsMacOS() ? "⌘⇧C" : "Ctrl+Shift+C";
         InitializeStrokeColors();
         var widths = new[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48 }
             .Select(pixels => new StrokeWidthOption(pixels)).ToArray();
@@ -110,7 +109,20 @@ internal sealed partial class EditorWindow : Window
         PinImageItem.Click += async (_, _) => await RunAsync(PinCurrentImageAsync);
         PinClipboardItem.Click += async (_, _) => await PinClipboardImageAsync();
         ClosePinsItem.Click += (_, _) => ClosePinnedImages();
-        HistoryItem.Click += (_, _) => SetHistoryVisible(true);
+        HistoryItem.Click += (_, _) => SetHistoryVisible(!HistoryRail.IsVisible);
+        ShortcutsItem.Click += async (_, _) => await RunAsync(ShowShortcutsAsync);
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        PinImageItem.InputGesture = new KeyGesture(Key.P, command | KeyModifiers.Shift);
+        HistoryItem.InputGesture = new KeyGesture(Key.H, command | KeyModifiers.Shift);
+        FitItem.InputGesture = new KeyGesture(Key.D0, command);
+        ActualSizeItem.InputGesture = new KeyGesture(Key.D1, command);
+        ShortcutsItem.InputGesture = new KeyGesture(Key.F1);
+        statusTimer.Tick += (_, _) =>
+        {
+            // Progress messages stay while the action runs; results fade so they stop covering the image.
+            if (!busy)
+                SetStatus("");
+        };
         HistoryPanel.HideRequested += () => SetHistoryVisible(false);
         HistoryPanel.ImageActionRequested += async (entry, action) => await RunHistoryImageActionAsync(entry, action);
         FitItem.Click += (_, _) => Surface.SetFit(true);
@@ -143,6 +155,7 @@ internal sealed partial class EditorWindow : Window
         Closed += (_, _) =>
         {
             closing.Cancel();
+            statusTimer.Stop();
             ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
@@ -155,7 +168,43 @@ internal sealed partial class EditorWindow : Window
             SaveCurrentHistory();
         };
         UiLanguage.Apply(this);
+        UpdateShortcutHints();
         UpdateButtons();
+    }
+
+    private static string CommandKey(string key) => OperatingSystem.IsMacOS() ? "⌘" + key : "Ctrl+" + key;
+
+    private static string WithShortcut(string label, string shortcut) =>
+        shortcut.Length == 0 ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})";
+
+    // Tooltips and key badges are composed from a label and the current binding, so they are rebuilt
+    // whenever the language or the shortcuts change instead of being translated in place.
+    private void UpdateShortcutHints()
+    {
+        var capture = CaptureShortcutLabel.Text ?? "";
+        ShortcutBadge.IsVisible = capture.Length != 0;
+        ToolTip.SetTip(CaptureButton, WithShortcut("Select area", capture));
+        ToolTip.SetTip(OpenButton, WithShortcut("Open image", CommandKey("O")));
+        ToolTip.SetTip(CopyButton, WithShortcut("Copy", CommandKey("C")));
+        ToolTip.SetTip(SaveButton, WithShortcut("Save as…", CommandKey("S")));
+        ToolTip.SetTip(UndoButton, WithShortcut("Undo", CommandKey("Z")));
+        ToolTip.SetTip(RedoButton, WithShortcut("Redo", OperatingSystem.IsMacOS() ? "⌘⇧Z" : "Ctrl+Y"));
+        ToolTip.SetTip(ZoomOutButton, WithShortcut("Zoom out", CommandKey("−")));
+        ToolTip.SetTip(ZoomInButton, WithShortcut("Zoom in", CommandKey("+")));
+        ToolTip.SetTip(ZoomActualButton, WithShortcut("Actual size (100%)", CommandKey("1")));
+        ToolTip.SetTip(ZoomFitButton, WithShortcut("Fit image to window", CommandKey("0")));
+        foreach (var (tool, button) in toolButtons)
+        {
+            var key = preferences.ToolKeys.TryGetValue(tool, out var assigned) && assigned != Key.None
+                ? assigned.ToString() : "";
+            var name = AutomationProperties.GetName(button) ?? "";
+            ToolTip.SetTip(button, key.Length == 0 ? name : $"{name} ({key})");
+            if (toolKeyBadges.TryGetValue(tool, out var badge))
+            {
+                badge.IsVisible = key.Length != 0;
+                ((TextBlock)badge.Child!).Text = key;
+            }
+        }
     }
 
     private void InitializeTools()
@@ -185,7 +234,22 @@ internal sealed partial class EditorWindow : Window
             toolButtons.Add(tool, button);
         }
         foreach (var (tool, button) in toolButtons)
+        {
             button.Click += (_, _) => SelectTool(button.IsChecked == true ? tool : EditorTool.None);
+            if (button.Content is not Control label)
+                continue;
+            // Show the tool's key next to its name so the shortcut is visible without opening Settings.
+            var badge = new Border
+            {
+                Classes = { "keyBadge" }, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
+                Child = new TextBlock { FontSize = 11, FontWeight = FontWeight.Medium }
+            };
+            button.Content = null;
+            DockPanel.SetDock(badge, Dock.Right);
+            button.Content = new DockPanel { Children = { badge, label } };
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            toolKeyBadges.Add(tool, badge);
+        }
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)
@@ -193,7 +257,12 @@ internal sealed partial class EditorWindow : Window
         base.OnKeyDown(e);
         if (e.Handled || InlineTextInput.IsKeyboardFocusWithin)
             return;
-        if (e.Key == Key.Escape && inlineTextPoint is not null)
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            await RunAsync(ShowShortcutsAsync);
+        }
+        else if (e.Key == Key.Escape && inlineTextPoint is not null)
         {
             FinishInlineText(apply: false);
             e.Handled = true;
@@ -220,10 +289,31 @@ internal sealed partial class EditorWindow : Window
             e.Handled = true;
             await RunAsync(PinCurrentImageAsync);
         }
+        else if (!busy && e.Key == Key.H &&
+            e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            // Not Ctrl/⌘+H alone: macOS reserves ⌘H for hiding the app.
+            e.Handled = true;
+            SetHistoryVisible(!HistoryRail.IsVisible);
+        }
         else if (!busy && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta &&
             e.Key is Key.Z or Key.Y)
         {
             e.Handled = StepHistory(e.Key == Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        }
+        else if (!busy && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta &&
+            e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        {
+            if (Surface.Document is not null)
+                Surface.StepZoom(e.Key is Key.OemPlus or Key.Add ? 1 : -1);
+            e.Handled = true;
+        }
+        else if (!busy && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta &&
+            e.Key is Key.D0 or Key.NumPad0 or Key.D1 or Key.NumPad1)
+        {
+            if (Surface.Document is not null)
+                Surface.SetFit(e.Key is Key.D0 or Key.NumPad0);
+            e.Handled = true;
         }
         else if (!busy && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
         {
@@ -302,7 +392,7 @@ internal sealed partial class EditorWindow : Window
             var oldLogin = preferences.RunAtLogin;
             var oldLanguage = preferences.KoreanInterface;
             var oldHistoryLimit = preferences.HistoryLimit;
-            if (!await new SettingsWindow(preferences).ShowDialog<bool>(this))
+            if (!await new SettingsWindow(preferences) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
             if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
             {
@@ -310,7 +400,7 @@ internal sealed partial class EditorWindow : Window
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
                     preferences.RunAtLogin = oldLogin;
-                    SetStatus(exception.Message);
+                    SetStatus(exception.Message, keep: true);
                 }
             }
             var saved = SavePreferences();
@@ -326,6 +416,7 @@ internal sealed partial class EditorWindow : Window
                 if (captureToast is { } toast)
                     UiLanguage.Apply(toast);
                 UpdateToolOptions();
+                SetShortcutStatus(shortcutNote);
                 InterfaceLanguageChanged?.Invoke();
             }
             ApplyPreferences();
@@ -356,7 +447,7 @@ internal sealed partial class EditorWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            SetStatus(exception.Message);
+            SetStatus(exception.Message, keep: true);
             return false;
         }
     }
@@ -366,6 +457,7 @@ internal sealed partial class EditorWindow : Window
         Surface.SetFit(preferences.FitToWindow);
         if (preferences.CheckUpdates && GitHubUpdateClient.PlatformAsset is not null)
             _ = CheckUpdatesInBackgroundAsync(closing.Token);
+        UpdateShortcutHints();
         if (!OperatingSystem.IsWindows())
             return;
 
@@ -377,14 +469,14 @@ internal sealed partial class EditorWindow : Window
                 ? gesture : null;
         }
         CaptureShortcutLabel.Text = preferences.CaptureKeys[CaptureMode.Region];
-        ToolTip.SetTip(CaptureButton, $"Select an area ({CaptureShortcutLabel.Text})");
+        UpdateShortcutHints();
         if (TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
             return;
         windowsShortcuts?.Dispose();
         windowsShortcuts = new WindowsCaptureShortcuts(this, handle.Handle, preferences.CaptureKeys,
             async mode => await RunCaptureAsync(mode, editOnEscape: true));
         SetShortcutStatus(windowsShortcuts.Unavailable.Count > 0
-            ? $"Unavailable shortcuts: {string.Join(", ", windowsShortcuts.Unavailable)}."
+            ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", windowsShortcuts.Unavailable))
             : "");
     }
 
@@ -398,8 +490,8 @@ internal sealed partial class EditorWindow : Window
             historyDirty = false;
             HistoryPanel.RefreshPreview(historyEntry);
         }
-        catch (IOException exception) { SetStatus(exception.Message); }
-        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+        catch (IOException exception) { SetStatus(exception.Message, keep: true); }
+        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message, keep: true); }
     }
 
     private void InitializeStrokeColors()
@@ -525,16 +617,20 @@ internal sealed partial class EditorWindow : Window
         UpdateInlineTextPosition();
     }
 
-    private void SetStatus(string text)
+    private void SetStatus(string text, bool keep = false)
     {
+        statusTimer.Stop();
         StatusText.Text = UiLanguage.Get(text);
         StatusText.IsVisible = text.Length != 0;
         CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
+        if (text.Length != 0 && !keep)
+            statusTimer.Start();
     }
 
     private void SetShortcutStatus(string text)
     {
-        ShortcutStatus.Text = text;
+        shortcutNote = text;
+        ShortcutStatus.Text = UiLanguage.Get(text);
         ShortcutStatus.IsVisible = text.Length != 0;
         CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
     }
@@ -572,7 +668,7 @@ internal sealed partial class EditorWindow : Window
         catch (Exception exception)
         {
             if (!closing.IsCancellationRequested)
-                SetStatus(exception.Message);
+                SetStatus(exception.Message, keep: true);
         }
         finally
         {

@@ -103,7 +103,7 @@ internal sealed partial class EditorWindow
             try
             {
                 ready = await DownloadUpdateAsync(client, release,
-                    new Progress<int>(percent => status.Text = $"Downloading {percent}%"), dialogClosing.Token);
+                    new Progress<int>(percent => status.Text = UiLanguage.Format("Downloading {0}%", percent)), dialogClosing.Token);
                 status.Text = DownloadStatus(ready, bundled);
                 install.IsEnabled = bundled;
             }

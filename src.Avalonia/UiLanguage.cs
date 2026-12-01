@@ -116,8 +116,44 @@ internal static class UiLanguage
         ["Silent capture disabled."] = "사일런트 캡처를 껐습니다.",
         ["Assign a different letter to each editor shortcut."] = "편집 단축키마다 서로 다른 글자를 지정하세요.",
         ["Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."] =
-            "Ctrl+Shift+C, PrintScreen처럼 서로 다른 전역 단축키를 지정하세요."
+            "Ctrl+Shift+C, PrintScreen처럼 서로 다른 전역 단축키를 지정하세요.",
+        // Shortcut hints, status messages and labels that used to stay in English.
+        ["Keyboard shortcuts"] = "단축키 안내", ["SnipIt keyboard shortcuts"] = "SnipIt 단축키",
+        ["Show or hide capture history"] = "캡처 기록 열기/접기",
+        ["Close"] = "닫기", ["Stop"] = "정지", ["Save GIF"] = "GIF 저장", ["Recording"] = "녹화 중",
+        ["No frames"] = "녹화된 프레임이 없습니다", ["{0} frames"] = "{0}프레임",
+        ["Preparing GIF…"] = "GIF 준비 중…", ["Saved"] = "저장 완료", ["Save GIF recording"] = "GIF 녹화 저장",
+        ["GIF image"] = "GIF 이미지", ["JPEG image"] = "JPEG 이미지", ["Bitmap image"] = "비트맵 이미지",
+        ["Saved {0}"] = "{0} 저장 완료", ["Downloading {0}%"] = "다운로드 중 {0}%",
+        ["Unavailable shortcuts: {0}. Another app may be using them."] = "사용할 수 없는 단축키: {0}. 다른 프로그램이 사용 중일 수 있습니다.",
+        ["Ctrl+Shift+C is available in this window."] = "Ctrl+Shift+C는 이 창에서 사용할 수 있습니다.",
+        ["Red"] = "빨강", ["Blue"] = "파랑", ["Green"] = "초록", ["Amber"] = "노랑", ["Black"] = "검정", ["White"] = "흰색",
+        ["No active window is available to capture."] = "캡처할 활성 창이 없습니다.",
+        ["Windows could not capture the desktop."] = "Windows에서 화면을 캡처하지 못했습니다.",
+        ["OCR requires Tesseract on this system."] = "이 시스템에서 OCR을 사용하려면 Tesseract가 필요합니다.",
+        ["Could not start OCR."] = "OCR을 시작하지 못했습니다.",
+        ["Opacity {0}%"] = "불투명도 {0}%", ["Size {0}%"] = "크기 {0}%",
+        ["Reset opacity (100%)"] = "불투명도 초기화 (100%)",
+        ["Confirm delete all ({0})"] = "전체 삭제 확인 ({0}개)",
+        ["Captured {0}"] = "{0} 캡처",
+        ["Editor"] = "편집기", ["Tools"] = "편집 도구", ["Select (leave the tool)"] = "선택 (도구 해제)",
+        ["Leave the tool or cancel text"] = "도구 해제 또는 텍스트 취소", ["Zoom"] = "확대/축소",
+        ["wheel"] = "휠", ["Drag"] = "드래그", ["Drag a corner"] = "모퉁이 드래그", ["Right-click"] = "우클릭",
+        ["Move"] = "이동", ["Resize"] = "크기 조절", ["Image menu"] = "이미지 메뉴",
+        ["Cancel the selection"] = "영역 선택 취소", ["Selection overlay"] = "영역 선택 화면",
+        ["Not assigned"] = "지정 안 함", ["Change shortcuts in Settings."] = "단축키는 설정에서 바꿀 수 있습니다.",
+        ["Capture and editing"] = "캡처와 편집", ["Startup and updates"] = "시작과 업데이트",
+        ["Saving"] = "저장", ["Area selection"] = "영역 선택 화면", ["GIF recording"] = "GIF 녹화",
+        ["Include the pointer"] = "포인터 포함", ["Play a capture sound"] = "캡처 소리 재생",
+        ["Selection shade (%)"] = "영역 선택 화면 어둡기 (%)", ["Magnifier position"] = "돋보기 위치",
+        ["GIF frames per second"] = "GIF 초당 프레임", ["GIF time limit (seconds)"] = "GIF 최대 녹화 시간 (초)",
+        ["Editor tool shortcuts"] = "편집 도구 단축키",
+        ["Click a box and press the keys to use. Backspace clears it."] = "입력란을 클릭하고 사용할 키 조합을 누르세요. Backspace로 지웁니다.",
+        ["One letter per tool. Leave blank for no shortcut."] = "도구마다 영문 한 글자를 지정합니다. 비워 두면 단축키를 쓰지 않습니다.",
+        ["Select tool"] = "선택 도구"
     };
+
+    internal static string Format(string text, params object[] values) => string.Format(Get(text), values);
 
     internal static string Get(string text) => Korean && Translations.TryGetValue(text, out var translation) ? translation : text;
 
@@ -153,6 +189,7 @@ internal static class UiLanguage
                 break;
         }
         Update(AutomationProperties.GetName(control), value => AutomationProperties.SetName(control, value));
+        Update(AutomationProperties.GetHelpText(control), value => AutomationProperties.SetHelpText(control, value));
         Update(ToolTip.GetTip(control) as string, value => ToolTip.SetTip(control, value));
         if (control is Button { Flyout: MenuFlyout flyout })
             ApplyMenu(flyout.Items.OfType<MenuItem>());
@@ -178,8 +215,9 @@ internal static class UiLanguage
         var lookup = Korean ? Translations : English;
         if (lookup.TryGetValue(label, out var translation))
             setter(translation);
-        else if (label.IndexOf(" (v", StringComparison.Ordinal) is > 0 and var version &&
-                 lookup.TryGetValue(label[..version], out var prefix))
-            setter(prefix + label[version..]);
+        // "Label (detail)": a release tag or a shortcut follows the translatable part.
+        else if (label.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var detail &&
+                 lookup.TryGetValue(label[..detail], out var prefix))
+            setter(prefix + label[detail..]);
     }
 }

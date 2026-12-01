@@ -78,7 +78,7 @@ internal sealed partial class EditorWindow
             var bytes = await Task.Run(() => ImageExport.Encode(png, name), closing.Token);
             await using var output = new FileStream(Path.Combine(directory, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             await output.WriteAsync(bytes, closing.Token);
-            SetStatus($"Saved {name}");
+            SetStatus(UiLanguage.Format("Saved {0}", name));
             return;
         }
         var storage = (owner ?? this).StorageProvider;
@@ -86,9 +86,9 @@ internal sealed partial class EditorWindow
             ? await storage.TryGetFolderFromPathAsync(preferences.SaveDirectory)
             : null;
         FilePickerFileType[] formats = [FilePickerFileTypes.ImagePng,
-            new FilePickerFileType("JPEG image") { Patterns = ["*.jpg", "*.jpeg"] },
-            new FilePickerFileType("Bitmap image") { Patterns = ["*.bmp"] },
-            new FilePickerFileType("GIF image") { Patterns = ["*.gif"] }];
+            new FilePickerFileType(UiLanguage.Get("JPEG image")) { Patterns = ["*.jpg", "*.jpeg"] },
+            new FilePickerFileType(UiLanguage.Get("Bitmap image")) { Patterns = ["*.bmp"] },
+            new FilePickerFileType(UiLanguage.Get("GIF image")) { Patterns = ["*.gif"] }];
         var suggested = format switch { "jpg" => 1, "bmp" => 2, "gif" => 3, _ => 0 };
         using var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -108,7 +108,7 @@ internal sealed partial class EditorWindow
                 stream.SetLength(0);
             await stream.WriteAsync(data, closing.Token);
         }
-        SetStatus($"Saved {file.Name}");
+        SetStatus(UiLanguage.Format("Saved {0}", file.Name));
     }
 
     private Task CopyAsync() => CopyImageWithStatusAsync(Surface.Document!.Export(Surface.ExportRegion));
