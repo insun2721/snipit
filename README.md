@@ -1,252 +1,54 @@
-<p align="center">
-  <img src="docs/assets/main-banner.png" alt="Snipit Logo" width="100%">
-</p>
+# SnipIt
 
-# Snipit
+SnipIt은 화면을 캡처하고, 이미지 위에 설명을 붙이거나 필요한 부분만 잘라 바로 공유할 수 있는 데스크톱 앱입니다. Windows 배포본과 macOS Apple Silicon·Linux x64 미리보기를 제공합니다.
 
-<p>가볍고 포터블한 Windows 화면 캡쳐 도구</p>
+## 다운로드
 
-<img width="1137" height="695" alt="image" src="https://github.com/user-attachments/assets/5008e51f-a9f3-4235-97d2-6780271d6437" />
+[최신 SnipIt 릴리즈](https://github.com/insun2721/snipit/releases/latest)
 
-## Avalonia 데스크톱 미리보기
+| 운영체제 | 배포본 | 실행 방법 |
+| --- | --- | --- |
+| Windows x64 | [포터블 실행 파일](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia.exe) | 내려받은 실행 파일을 바로 실행합니다. .NET 설치가 필요하지 않습니다. |
+| macOS Apple Silicon | [앱 번들 미리보기](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia-macos-arm64.tar.gz) | 압축을 풀고 `SnipIt.app`을 실행합니다. 화면 기록 권한이 필요하며, 미리보기는 서명되지 않았습니다. |
+| Linux x64 | [포터블 미리보기](https://github.com/insun2721/snipit/releases/latest/download/SnipIt-Avalonia-linux-x64.tar.gz) | 압축을 풀고 SnipIt 실행 파일을 실행합니다. 캡처에는 데스크톱의 XDG Screenshot 포털이 필요합니다. |
 
-.NET 8 이상 SDK가 있는 컴퓨터에서 다음 명령으로 실행할 수 있습니다.
+Linux 미리보기는 WSL에서 모의 캡처를 확인했습니다. 일반 Linux 데스크톱과 Apple Silicon 실기기에서는 추가 검증이 필요합니다. [다운로드 체크섬](https://github.com/insun2721/snipit/releases/latest/download/SHA256SUMS.txt)
+
+## 캡처하고 편집하기
+
+- **화면 캡처** — Windows에서 영역, 전체 화면, 활성 창, 스크롤을 캡처하거나 GIF를 녹화할 수 있습니다. 스크롤 캡처는 영역을 지정하고 직접 또는 자동으로 스크롤한 뒤 **완료**를 누르면 긴 이미지 한 장으로 합칩니다.
+- **이미지 편집** — 모서리와 가장자리를 드래그해 자르고, 화살표·사각형·타원·텍스트·형광펜·모자이크·블러를 추가할 수 있습니다. 실행 취소와 다시 실행, 이미지 크기 표시, 100%·창에 맞춤·확대/축소를 지원합니다.
+- **저장과 클립보드** — 캡처를 자동 복사하거나 PNG·JPEG·BMP·GIF로 저장할 수 있습니다. 클립보드 이미지도 붙여넣어 편집할 수 있습니다.
+- **캡처 기록** — 편집기 오른쪽에서 이전 캡처를 열고, 하나씩 또는 여러 개를 선택해 삭제할 수 있습니다. Windows의 기록은 기본적으로 `%LOCALAPPDATA%\SnipIt.Avalonia\History`에 PNG로 저장됩니다.
+- **텍스트 인식(OCR)** — Windows에서는 설치된 Windows OCR 언어를 사용합니다. macOS와 Linux에서 OCR을 쓰려면 Tesseract가 필요합니다.
+- **사일런트 캡처와 트레이** — 편집기를 띄우지 않고 캡처를 복사할 수 있습니다. Windows에서는 창을 닫아도 트레이에서 캡처 단축키를 사용할 수 있으며, 설정에서 로그인 시 실행과 트레이에서 시작을 조절할 수 있습니다.
+
+### Windows 기본 캡처 단축키
+
+| 동작 | 단축키 |
+| --- | --- |
+| 영역 선택 | Ctrl + Shift + C |
+| 전체 화면 | Print Screen |
+| 활성 창 | Alt + Print Screen |
+| GIF 녹화 | Ctrl + Shift + G |
+| 마지막 사일런트 캡처 열기 | Ctrl + Shift + E |
+
+설정에서 Windows 전역 캡처 단축키를 변경할 수 있습니다. 스크롤 캡처는 캡처 메뉴와 트레이에서 시작할 수 있고, 전용 단축키도 설정할 수 있습니다. Linux 전역 단축키는 데스크톱의 Global Shortcuts 포털 지원에 따라 사용할 수 있습니다.
+
+## Windows 업데이트
+
+Windows 포터블 배포본은 이 저장소의 새 정식 릴리즈를 자동으로 확인합니다. 자동 확인은 기본으로 켜져 있고, **설정 → 업데이트 자동 다운로드**를 켜면 다운로드와 SHA-256 검증까지 백그라운드에서 진행합니다. 설치할 때는 편집기의 **더 보기 → 업데이트 확인**에서 **설치 및 재시작**을 선택하세요. macOS와 Linux 미리보기는 위 다운로드 링크에서 직접 교체합니다.
+
+## 소스에서 실행
+
+.NET 8 이상 SDK가 필요합니다.
 
 ```sh
 dotnet run --project src.Avalonia/SnipIt.Avalonia.csproj
 ```
 
-모서리·가장자리 크롭, 사각형·화살표·자유 그리기·직선·타원·텍스트·형광펜·모자이크·블러를 지원합니다. 크롭과 주석을 실행 취소하거나 다시 실행할 수 있고, 편집 이미지를 클립보드에 복사하거나 PNG·JPEG·BMP·GIF로 저장할 수 있습니다.
-
-- 클립보드 이미지 붙여넣기는 `Ctrl+V`, 복사는 `Ctrl+C`입니다. 캡처 기록은 편집기 오른쪽에서 열고, 접은 경우 더 보기 메뉴에서 다시 표시할 수 있습니다. 더 보기 메뉴에는 OCR, 줌, 설정도 있습니다.
-- 사일런트 캡처를 켜면 편집창 없이 캡처를 클립보드에 복사합니다. Windows에서 `Ctrl+Shift+E` 또는 트레이 메뉴로 마지막 사일런트 캡처를 편집할 수 있습니다.
-- Windows와 macOS에서는 편집창을 닫아도 트레이나 메뉴 막대에서 계속 실행됩니다. 완전히 종료하려면 **SnipIt 종료**를 선택하세요. Linux에서는 StatusNotifierItem을 제공하는 데스크톱에서 트레이를 사용합니다.
-
-- Windows에서는 `Ctrl+Shift+C`로 영역 선택, `Print Screen`으로 전체 화면, `Alt+Print Screen`으로 활성 창, `Ctrl+Shift+G`로 GIF를 캡처할 수 있습니다. 캡처 버튼 옆 메뉴와 트레이에서도 선택할 수 있습니다.
-- 스크롤 캡처는 Windows의 캡처 메뉴 또는 트레이에서 시작합니다. 스크롤되는 내용만 영역으로 지정하고 직접 천천히 아래로 움직이거나 **자동 스크롤**을 누른 다음 **완료**를 선택하세요.
-- macOS에서는 시스템의 영역 선택 캡처를 엽니다. macOS에서 화면 기록 권한을 요청하면 허용해야 합니다.
-- Linux에서는 데스크톱 환경에 맞는 XDG Desktop Portal의 Screenshot 지원이 필요합니다. Global Shortcuts 포털이 제공되는 환경에서는 전역 캡처 단축키도 설정할 수 있습니다. 편집창은 X11 또는 XWayland를 우선 사용합니다.
-- macOS와 Linux에서 OCR을 쓰려면 Tesseract가 필요합니다. Windows는 설치된 Windows OCR 언어를 사용합니다.
-- Windows 설정에서 로그인 시 실행과 트레이에서 시작을 각각 고를 수 있습니다.
-- Windows Avalonia 업데이트는 `insun2721/snipit`의 정식 릴리즈에 있는 `SnipIt-Avalonia.exe`와 `SHA256SUMS.txt`를 사용합니다. 자동 확인은 기본 활성화되어 있고 자동 다운로드는 선택 사항입니다. 설치와 재시작은 Windows 단일 실행 파일에서 사용자가 선택합니다.
-- [Avalonia v2.7.1 다운로드](https://github.com/insun2721/snipit/releases/tag/v2.7.1)
-
-## 기능
-
-### 화면 캡쳐
-- **전체 화면 캡쳐** - `PrintScreen` (커스터마이징 가능)
-- **활성 창 캡쳐** - `Alt + PrintScreen` (커스터마이징 가능)
-- **영역 선택 캡쳐** - `Ctrl + Shift + C` (커스터마이징 가능)
-- **GIF 녹화** - `Ctrl + Shift + G` (15/30/60fps 설정 가능)
-- **사일런트 모드** - 편집창 없이 바로 클립보드에 복사 (E키로 편집기 열기)
-- 다중 모니터 지원
-- 커서 포함 옵션
-- 캡처 화면 어둡기 조절 (0~100%)
-- 확대경 위치 설정 (8가지 옵션)
-
-### 이미지 편집기
-- 펜/자유 그리기
-- 화살표
-- 직선
-- 사각형
-- 원/타원
-- 텍스트 삽입
-- 하이라이트 (형광펜)
-- 모자이크/블러 처리
-- 자르기
-- 실행 취소/다시 실행
-- **도구별 단축키 커스터마이징** (설정에서 변경 가능)
-- 초기 줌 설정 (창에 맞춤 / 100% 원본)
-
-### 저장 및 공유
-- PNG, JPG, BMP, GIF 형식 지원
-- 클립보드 복사
-- 파일 저장
-
-### 시스템 트레이
-- 최소화 시 시스템 트레이로 이동
-- 트레이 아이콘에서 빠른 캡쳐 접근
-- 글로벌 단축키 지원
-- 사일런트 모드 토스트 알림
-
-## 요구 사항
-
-- Windows 10/11 (Windows 11 권장 - 라운드 코너, Mica 효과 지원)
-- .NET 9 Runtime (Self-contained 버전은 불필요)
-
-## 빌드 방법
-
-### 필수 조건
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) 설치
-
-### 빌드
-```bash
-# PowerShell
-.\build.ps1
-
-# 또는 Command Prompt
-build.bat
-```
-
-### 수동 빌드
-```bash
-cd src
-
-# 개발용 빌드
-dotnet build
-
-# 포터블 EXE 생성
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-```
-
-빌드 결과물: `Publish/SnipIt.exe`
-
-## 단축키
-
-### 글로벌 (어디서든) - 설정에서 커스터마이징 가능
-| 동작 | 기본 단축키 |
-|------|--------|
-| 전체 화면 캡쳐 | `PrintScreen` |
-| 활성 창 캡쳐 | `Alt + PrintScreen` |
-| 영역 선택 캡쳐 | `Ctrl + Shift + C` |
-| GIF 녹화 | `Ctrl + Shift + G` |
-
-### 편집기 - 파일/편집
-| 동작 | 단축키 |
-|------|--------|
-| 저장 | `Ctrl + S` |
-| 클립보드 복사 | `Ctrl + C` |
-| 실행 취소 | `Ctrl + Z` |
-| 다시 실행 | `Ctrl + Y` |
-| 줌 인/아웃 | `Ctrl + 마우스휠` |
-
-### 편집기 - 도구 선택 (설정에서 커스터마이징 가능)
-| 도구 | 기본 단축키 |
-|------|--------|
-| 선택 | `V` |
-| 펜 | `P` |
-| 화살표 | `A` |
-| 직선 | `L` |
-| 사각형 | `R` |
-| 타원 | `E` |
-| 텍스트 | `T` |
-| 형광펜 | `H` |
-| 모자이크 | `M` |
-| 자르기 | `C` |
-| 취소/선택 해제 | `Esc` |
-
-## 프로젝트 구조
-
-```
-WinCapture/
-├── src/
-│   ├── App.xaml              # 앱 진입점
-│   ├── Views/
-│   │   ├── MainWindow.xaml   # 메인 윈도우
-│   │   ├── CaptureOverlay.xaml # 영역 선택 오버레이
-│   │   ├── EditorWindow.xaml # 이미지 편집기
-│   │   └── SettingsWindow.xaml # 설정 창
-│   ├── ViewModels/
-│   │   └── HistoryItemViewModel.cs # MVVM 뷰모델
-│   ├── Services/
-│   │   ├── ScreenCaptureService.cs # 화면 캡쳐 로직
-│   │   ├── CaptureHistoryService.cs # 캡쳐 히스토리 관리
-│   │   ├── GifRecorderService.cs # GIF 녹화 서비스
-│   │   ├── HotkeyService.cs  # 글로벌 단축키
-│   │   ├── LocalizationService.cs # 다국어 지원
-│   │   └── TrayIconService.cs # 시스템 트레이
-│   ├── Utils/
-│   │   ├── NativeMethods.cs  # Win32 API + Windows 11 DWM
-│   │   └── ImageProcessingHelper.cs # 고성능 이미지 처리
-│   └── Models/
-│       ├── AppSettingsConfig.cs # 앱 설정
-│       └── HotkeyConfig.cs   # 단축키 설정
-├── build.bat                 # Windows 빌드 스크립트
-├── build.ps1                 # PowerShell 빌드 스크립트
-├── LICENSE                   # MIT 라이선스
-├── .gitignore
-└── README.md
-```
-
-## 기술 스택
-
-- .NET 9 / C# 13
-- WPF (Windows Presentation Foundation)
-- CommunityToolkit.Mvvm (MVVM 패턴)
-- AnimatedGif (GIF 녹화)
-- Windows 11 DWM API (라운드 코너, Mica 효과)
-
-## 보안
-
-### VirusTotal 검증
-- [v2.3.0 검증 결과](https://www.virustotal.com/gui/file/8bbbb062903888585313d36a3af1c7aca8b6fac4562cf7763b232c7b79582e05)
-- 1/71 탐지 (Zillya 오탐 - Self-contained .NET 앱 특성)
-- 소스코드 100% 공개 - 직접 빌드 가능
-
-### 왜 일부 백신에서 오탐이 발생하나요?
-Self-contained .NET 앱은 다음 특성으로 인해 일부 백신에서 오탐될 수 있습니다:
-- 대용량 단일 실행파일 (런타임 포함)
-- 화면 캡쳐, 글로벌 핫키, 키보드 훅 등 시스템 API 사용
-- 클립보드 접근
-
-이는 악성코드와 무관하며, 70개 이상의 주요 백신에서 정상 판정을 받았습니다.
-
-## 기여하기
-
-1. Fork 후 새 브랜치 생성
-2. 변경사항 커밋
-3. Pull Request 생성
-
-버그 리포트나 기능 제안은 Issues를 이용해주세요.
+버그와 기능 제안은 [Issues](https://github.com/insun2721/snipit/issues)에 남길 수 있습니다.
 
 ## 라이선스
 
-MIT License - 자유롭게 사용, 수정, 배포 가능
-
-## 온라인 업데이트 (v2.6.0)
-
-- 메인 화면 또는 트레이의 **업데이트**에서 직접 확인·다운로드·설치할 수 있습니다.
-- 설정의 **새 버전 자동 확인**은 기본 활성화되어 있으며 시작 8초 후와 6시간마다 GitHub 정식 릴리즈를 확인합니다.
-- **업데이트 자동 다운로드**는 선택 사항이며 기본 비활성화입니다. 설치와 재시작은 항상 사용자가 선택합니다.
-- 편집·설정 창을 닫고 캡처/녹화와 GIF 저장이 완료되어야 설치할 수 있습니다.
-- 최초 v2.6.0 설치까지는 실행 파일을 직접 교체해야 합니다. 이후 버전부터 앱 내 업데이트가 가능합니다.
-
-### 배포 요구 사항
-
-GitHub `svrforum/snipit`의 정식 릴리즈에 `SnipIt.exe`와 `SHA256SUMS.txt`를 모두 첨부하고
-버전 태그를 `v2.6.0` 형식으로 지정합니다. 베타/초안/현재보다 낮은 버전은 설치하지 않습니다.
-체크섬 파일은 `64자리 SHA-256  SnipIt.exe` 형식입니다. GitHub 자산 digest가 제공되면 함께 대조합니다.
-체크섬은 다운로드 무결성 검증이며 별도의 코드 서명 인증서를 대신하지는 않습니다.
-
-설치는 self-contained 단일 EXE 배포본에서 지원됩니다. 일반 개발 빌드는 확인·다운로드까지만 지원합니다.
-프로그램 폴더 쓰기 권한이 없으면 종료 전에 설치를 중단하며 관리자 권한을 자동 요청하지 않습니다.
-업데이트 도우미는 원래 프로세스 종료를 기다리고 파일을 교체하며, 이전 파일은
-`SnipIt.exe.previous-<고유값>`으로 보존합니다. 교체/재실행 실패 시 이전 파일로 복구를 시도합니다.
-복구 파일을 직접 사용할 때는 실행 파일이 종료된 상태에서 `.exe` 파일명으로 복원하세요.
-다운로드 캐시는 재시작 후 재사용하고, 7일이 지난 업데이트 캐시는 자동 정리합니다.
-
-## 두 가지 버전과 다운로드
-
-| 항목 | 기존 WPF | WinUI |
-|---|---|---|
-| 다운로드 | [SnipIt.exe](https://github.com/svrforum/snipit/releases/latest/download/SnipIt.exe) | [SnipIt-WinUI.exe](https://github.com/svrforum/snipit/releases/latest/download/SnipIt-WinUI.exe) |
-| 선택 기준 | 기존 기능과 사용 흐름을 선호할 때 | 새 UI와 편집 흐름을 사용하고 싶을 때 |
-| 화면 | 기존 WPF 화면 | 컴팩트 WinUI 메인, 도구별 커서 |
-| 편집 이력 | 기존 WPF 동작 유지 | 편집·실행 취소 결과를 같은 이력 항목에 자동 반영 |
-| 종료 | 기존 종료 흐름 | 트레이 종료 시 편집본 이력 저장 후 편집기 함께 종료 |
-| 형광펜 | 자유 곡선 + 수평 보정, Shift 고정 | 자유 곡선 + 수평 보정, Shift 고정 |
-| 업데이트 | WPF 실행 파일만 선택 | WinUI 실행 파일만 선택 |
-| 검증 범위 | 기존 회귀 검사 | 코어/통합 검사, 혼합 DPI 실기기·장시간 성능 비교는 추가 검증 중 |
-
-두 파일은 x64 포터블이며 .NET을 별도로 설치하지 않아도 됩니다. 기본 설정/이력 저장 위치를 공유하므로 동시 실행보다는 한 버전씩 사용하세요. UI 프레임워크만으로 CPU/메모리가 항상 개선되는 것은 아닙니다.
-
-**이전 WinUI 프리뷰 사용자는 이번 WinUI 실행 파일을 직접 다운로드해 교체하세요.** 구형 프리뷰의 업데이트 로직은 기존 WPF 자산을 선택할 수 있습니다. 새 버전부터는 WPF와 WinUI 업데이트 파일 및 WinUI 업데이트 캐시를 구분합니다. 자동 확인/다운로드는 설정을 따르며 설치는 앱의 업데이트 후 재시작으로 진행합니다.
-
-## 자동 빌드와 배포
-
-- main 푸시/PR: 편집 코어와 WPF 회귀 검사 → 두 버전 빌드 → Actions 아티팩트 생성.
-- 릴리즈: 두 csproj의 Version을 동일하게 올리고 `docs/releases/vX.Y.Z.md`를 작성한 뒤 해당 커밋에 `vX.Y.Z` 태그를 푸시합니다.
-- 태그 빌드 성공 시 GitHub Release에 두 EXE와 `SHA256SUMS.txt`를 함께 올리고 공개합니다. 실패하면 공개 단계를 진행하지 않습니다.
-- 로컬 빌드: `./build-dual.ps1 -Output ./dist-dual`.
-
-상세 검증 범위는 [WinUI 전환 기록](docs/winui-migration-status.md)을 참고하세요.
+[MIT 라이선스](LICENSE). [svrforum/snipit](https://github.com/svrforum/snipit)에서 포크했습니다.
