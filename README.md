@@ -8,6 +8,29 @@
 
 <img width="1137" height="695" alt="image" src="https://github.com/user-attachments/assets/5008e51f-a9f3-4235-97d2-6780271d6437" />
 
+## Avalonia 데스크톱 미리보기
+
+.NET 8 이상 SDK가 있는 컴퓨터에서 다음 명령으로 실행할 수 있습니다.
+
+```sh
+dotnet run --project src.Avalonia/SnipIt.Avalonia.csproj
+```
+
+모서리·가장자리 크롭, 사각형·화살표·자유 그리기·직선·타원·텍스트·형광펜·모자이크·블러를 지원합니다. 크롭과 주석을 실행 취소하거나 다시 실행할 수 있고, 편집 이미지를 클립보드에 복사하거나 PNG·JPEG·BMP·GIF로 저장할 수 있습니다.
+
+- 클립보드 이미지 붙여넣기는 `Ctrl+V`, 복사는 `Ctrl+C`입니다. 캡처 기록은 편집기 오른쪽에서 열고, 접은 경우 더 보기 메뉴에서 다시 표시할 수 있습니다. 더 보기 메뉴에는 OCR, 줌, 설정도 있습니다.
+- 사일런트 캡처를 켜면 편집창 없이 캡처를 클립보드에 복사합니다. Windows에서 `Ctrl+Shift+E` 또는 트레이 메뉴로 마지막 사일런트 캡처를 편집할 수 있습니다.
+- Windows와 macOS에서는 편집창을 닫아도 트레이나 메뉴 막대에서 계속 실행됩니다. 완전히 종료하려면 **SnipIt 종료**를 선택하세요. Linux에서는 StatusNotifierItem을 제공하는 데스크톱에서 트레이를 사용합니다.
+
+- Windows에서는 `Ctrl+Shift+C`로 영역 선택, `Print Screen`으로 전체 화면, `Alt+Print Screen`으로 활성 창, `Ctrl+Shift+G`로 GIF를 캡처할 수 있습니다. 캡처 버튼 옆 메뉴와 트레이에서도 선택할 수 있습니다.
+- 스크롤 캡처는 Windows의 캡처 메뉴 또는 트레이에서 시작합니다. 스크롤되는 내용만 영역으로 지정하고 직접 천천히 아래로 움직이거나 **자동 스크롤**을 누른 다음 **완료**를 선택하세요.
+- macOS에서는 시스템의 영역 선택 캡처를 엽니다. macOS에서 화면 기록 권한을 요청하면 허용해야 합니다.
+- Linux에서는 데스크톱 환경에 맞는 XDG Desktop Portal의 Screenshot 지원이 필요합니다. Global Shortcuts 포털이 제공되는 환경에서는 전역 캡처 단축키도 설정할 수 있습니다. 편집창은 X11 또는 XWayland를 우선 사용합니다.
+- macOS와 Linux에서 OCR을 쓰려면 Tesseract가 필요합니다. Windows는 설치된 Windows OCR 언어를 사용합니다.
+- Windows 설정에서 로그인 시 실행과 트레이에서 시작을 각각 고를 수 있습니다.
+- Windows Avalonia 업데이트는 `insun2721/snipit`의 정식 릴리즈에 있는 `SnipIt-Avalonia.exe`와 `SHA256SUMS.txt`를 사용합니다. 자동 확인은 기본 활성화되어 있고 자동 다운로드는 선택 사항입니다. 설치와 재시작은 Windows 단일 실행 파일에서 사용자가 선택합니다.
+- [Avalonia v2.7.1 다운로드](https://github.com/insun2721/snipit/releases/tag/v2.7.1)
+
 ## 기능
 
 ### 화면 캡쳐

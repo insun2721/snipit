@@ -22,8 +22,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - name: Verify release tag matches both project versions
+      - name: Identify standalone Avalonia release
+        id: edition
         if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "docs/releases/avalonia-$env:GITHUB_REF_NAME.md") {
+            'avalonia=true' >> $env:GITHUB_OUTPUT
+          }
+      - name: Verify release tag matches both project versions
+        if: startsWith(github.ref, 'refs/tags/') && steps.edition.outputs.avalonia != 'true'
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
@@ -33,13 +41,17 @@ jobs:
             if (@($xml.Project.PropertyGroup.Version) -notcontains $version) { throw "Version mismatch: $project" }
           }
       - name: Editor core regression
+        if: steps.edition.outputs.avalonia != 'true'
         run: dotnet run --project tests/SnipIt.WinUI.CoreTests -c Release
       - name: WPF and updater regression
+        if: steps.edition.outputs.avalonia != 'true'
         run: dotnet run --project tests/SnipIt.Regression -c Release
       - name: Build WPF and WinUI with checksums
+        if: steps.edition.outputs.avalonia != 'true'
         shell: pwsh
         run: ./build-dual.ps1 -Output "$env:RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
+        if: steps.edition.outputs.avalonia != 'true'
         with:
           name: SnipIt-WPF-and-WinUI
           path: |
@@ -48,7 +60,7 @@ jobs:
             ${{ runner.temp }}/release/SHA256SUMS.txt
             ${{ runner.temp }}/release/EDITIONS.txt
       - name: Publish both editions together
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && steps.edition.outputs.avalonia != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
