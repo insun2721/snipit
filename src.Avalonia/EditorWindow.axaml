@@ -5,14 +5,8 @@
         Title="SnipIt"
         Width="1000" Height="700" MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterScreen"
-        RequestedThemeVariant="Light"
-        Background="#FFFFFF" Foreground="#191F28" FontSize="13">
+        Foreground="{DynamicResource SnipTextBrush}" FontSize="13">
   <Window.Resources>
-    <SolidColorBrush x:Key="DividerBrush" Color="#E0E7F0" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#586575" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#1B64DA" />
-    <SolidColorBrush x:Key="AccentWashBrush" Color="#E8F2FF" />
-    <SolidColorBrush x:Key="CanvasBrush" Color="#EFF3F8" />
     <StreamGeometry x:Key="CaptureIcon">M 7,3 L 3,3 3,7 M 13,3 L 17,3 17,7 M 3,13 L 3,17 7,17 M 13,17 L 17,17 17,13 M 10,7 L 10,13 M 7,10 L 13,10</StreamGeometry>
     <StreamGeometry x:Key="ChevronIcon">M 4,7 L 10,13 16,7</StreamGeometry>
     <StreamGeometry x:Key="OpenIcon">M 2,6 L 2,16 16,16 18,8 9,8 7,5 3,5 Z</StreamGeometry>
@@ -31,25 +25,25 @@
       <Setter Property="Padding" Value="12,6" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-      <Setter Property="Background" Value="#F8FAFD" />
-      <Setter Property="Foreground" Value="#243349" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipControlBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipControlTextBrush}" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#EDF4FD" />
-      <Setter Property="Foreground" Value="#1B4C97" />
+      <Setter Property="Background" Value="{DynamicResource SnipControlHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipControlHoverTextBrush}" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentBrush}" />
       <Setter Property="Foreground" Value="White" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#1556BF" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentHoverBrush}" />
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="ToggleButton.tool">
@@ -61,9 +55,9 @@
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource AccentWashBrush}" />
-      <Setter Property="BorderBrush" Value="#B9D5FD" />
-      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentOutlineBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Window.compact ToggleButton.tool">
       <Setter Property="MinHeight" Value="37" />
@@ -89,13 +83,13 @@
     <Style Selector="Button.action:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.action:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Foreground" Value="#68778B" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipDisabledTextBrush}" />
     </Style>
     <Style Selector="Border.toolTile">
       <Setter Property="Width" Value="30" />
       <Setter Property="Height" Value="30" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Background" Value="{StaticResource AccentWashBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
     </Style>
     <Style Selector="ToggleButton:disabled Border.toolTile">
       <Setter Property="Opacity" Value="0.55" />
@@ -111,14 +105,14 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="ToggleButton.swatch:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipSelectedInsetBrush}" />
     </Style>
     <Style Selector="Path.lineIcon">
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
       <Setter Property="Stretch" Value="Uniform" />
-      <Setter Property="Stroke" Value="#48607E" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipIconBrush}" />
       <Setter Property="StrokeThickness" Value="1.5" />
       <Setter Property="StrokeLineCap" Value="Round" />
       <Setter Property="StrokeJoin" Value="Round" />
@@ -127,38 +121,38 @@
       <Setter Property="Stroke" Value="White" />
     </Style>
     <Style Selector="ToggleButton.tool:checked Path.lineIcon">
-      <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Button:disabled Path.lineIcon, ToggleButton:disabled Path.lineIcon">
-      <Setter Property="Stroke" Value="#68778B" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipDisabledTextBrush}" />
     </Style>
     <Style Selector="Path.lineIcon.cropGlyph">
-      <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Path.lineIcon.rectangleGlyph">
-      <Setter Property="Stroke" Value="#B52E40" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipDangerBrush}" />
     </Style>
     <Style Selector="Path.lineIcon.pencilGlyph">
-      <Setter Property="Stroke" Value="#6844B7" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipVioletBrush}" />
     </Style>
     <Style Selector="Border.keyBadge">
-      <Setter Property="Background" Value="#F0F4FA" />
+      <Setter Property="Background" Value="{DynamicResource SnipBadgeBrush}" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="Padding" Value="6,1" />
       <Setter Property="MinWidth" Value="20" />
     </Style>
     <Style Selector="Border.keyBadge > TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipMutedBrush}" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
     <Style Selector="ToggleButton.tool:checked Border.keyBadge">
-      <Setter Property="Background" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource SnipSelectedInsetBrush}" />
     </Style>
     <Style Selector="ToggleButton:disabled Border.keyBadge">
       <Setter Property="Opacity" Value="0.55" />
     </Style>
     <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipMutedBrush}" />
     </Style>
     <Style Selector="Border.historyRail">
       <Setter Property="Width" Value="242" />
@@ -169,7 +163,7 @@
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
-    <Border Padding="16,12" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+    <Border Padding="16,12" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="3">
@@ -233,9 +227,9 @@
               </MenuFlyout>
             </Button.Flyout>
             <StackPanel Orientation="Horizontal" Spacing="3" IsHitTestVisible="False">
-              <Ellipse Width="3.5" Height="3.5" Fill="#48607E" />
-              <Ellipse Width="3.5" Height="3.5" Fill="#48607E" />
-              <Ellipse Width="3.5" Height="3.5" Fill="#48607E" />
+              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
+              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
+              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
             </StackPanel>
           </Button>
         </StackPanel>
@@ -243,7 +237,7 @@
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="188,*,Auto">
-      <Border x:Name="EditRail" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+      <Border x:Name="EditRail" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="*,Auto,Auto">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="4" Classes="toolRail">
@@ -259,7 +253,7 @@
             </ToggleButton>
             <ToggleButton x:Name="RectangleButton" Classes="action tool" AutomationProperties.Name="Rectangle">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile" Background="#FFF0F2">
+                <Border Classes="toolTile" Background="{DynamicResource SnipTintRoseBrush}">
                   <Path Classes="lineIcon rectangleGlyph" Data="{StaticResource RectangleIcon}"
                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
@@ -277,7 +271,7 @@
             </ToggleButton>
             <ToggleButton x:Name="PencilButton" Classes="action tool" AutomationProperties.Name="Freehand">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile" Background="#F3EDFF">
+                <Border Classes="toolTile" Background="{DynamicResource SnipTintVioletBrush}">
                   <Path Classes="lineIcon pencilGlyph" Data="{StaticResource PencilIcon}"
                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
@@ -288,7 +282,7 @@
           </StackPanel>
           </ScrollViewer>
           <Border x:Name="ToolOptions" Grid.Row="1" Classes="toolOptions" IsVisible="False"
-                    Background="#F6FAFF" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="12">
+                    Background="{DynamicResource SnipToolPanelBrush}" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="1" CornerRadius="12">
               <StackPanel Spacing="8">
                 <TextBlock x:Name="ToolHint" Classes="muted toolHint" TextWrapping="Wrap" />
                 <StackPanel x:Name="ColorOptions" Spacing="5" IsVisible="False">
@@ -304,7 +298,7 @@
                         <Grid ColumnDefinitions="22,*" ColumnSpacing="8" MinHeight="21">
                           <TextBlock Text="{Binding Pixels}" VerticalAlignment="Center" />
                           <Border Grid.Column="1" Height="{Binding PreviewThickness}" Width="45"
-                                  VerticalAlignment="Center" Background="#1B64DA" CornerRadius="8" />
+                                  VerticalAlignment="Center" Background="{DynamicResource SnipAccentTextBrush}" CornerRadius="8" />
                         </Grid>
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
@@ -331,7 +325,7 @@
                         HorizontalAlignment="Stretch" />
               </StackPanel>
           </Border>
-          <Border Grid.Row="2" Padding="12,7" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0">
+          <Border Grid.Row="2" Padding="12,7" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
               <Button x:Name="UndoButton" Classes="action" AutomationProperties.Name="Undo" HorizontalAlignment="Stretch">
                 <Path Classes="lineIcon" Data="{StaticResource UndoIcon}" />
@@ -345,26 +339,24 @@
         </Grid>
       </Border>
 
-      <Border Grid.Column="1" Background="{StaticResource CanvasBrush}">
+      <Border Grid.Column="1" Background="{DynamicResource SnipCanvasBrush}">
         <Grid RowDefinitions="*,Auto">
           <local:EditorSurface x:Name="Surface" Focusable="True" ClipToBounds="True" />
-          <Canvas x:Name="InlineTextLayer" IsVisible="False" ClipToBounds="True">
-            <TextBox x:Name="InlineTextInput" PlaceholderText="Enter text" AutomationProperties.Name="Enter text"
-                     Background="#F9FBFE" BorderBrush="#3182F6" BorderThickness="1.5" CornerRadius="4"
-                     Padding="4,3" MinHeight="0" />
-          </Canvas>
-          <Grid x:Name="EmptyState" IsHitTestVisible="False">
-            <Grid.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                <GradientStop Color="#E8F2FF" Offset="0" />
-                <GradientStop Color="#F5F8FD" Offset="1" />
-              </LinearGradientBrush>
-            </Grid.Background>
-            <Border Background="White" BorderBrush="#D7E5F8" BorderThickness="1" CornerRadius="22"
+          <!-- The box previews an annotation in its ink colour on the image, so it looks the same in every theme. -->
+          <ThemeVariantScope RequestedThemeVariant="Light">
+            <Canvas x:Name="InlineTextLayer" IsVisible="False" ClipToBounds="True">
+              <TextBox x:Name="InlineTextInput" PlaceholderText="Enter text" AutomationProperties.Name="Enter text"
+                       Background="#F9FBFE" BorderBrush="#3182F6" BorderThickness="1.5" CornerRadius="4"
+                       Padding="4,3" MinHeight="0" />
+            </Canvas>
+          </ThemeVariantScope>
+          <Grid x:Name="EmptyState" IsHitTestVisible="False" Background="{DynamicResource SnipEmptyBackdropBrush}">
+            <Border Background="{DynamicResource SnipPopupBrush}" BorderBrush="{DynamicResource SnipEmptyCardBorderBrush}"
+                    BorderThickness="1" CornerRadius="22"
                     BoxShadow="0 10 34 0 #1A416BA2" Padding="18,25" Margin="16" MaxWidth="326"
                     HorizontalAlignment="Stretch" VerticalAlignment="Center">
               <StackPanel Spacing="10">
-                <Border Width="68" Height="68" CornerRadius="18" Background="#EFF6FF"
+                <Border Width="68" Height="68" CornerRadius="18" Background="{DynamicResource SnipBrandTileBrush}"
                         HorizontalAlignment="Center">
                   <Image Source="avares://SnipIt-Avalonia/Assets/brand-icon.png" Width="46" Height="46"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -373,23 +365,24 @@
                            TextWrapping="Wrap" />
                 <TextBlock Text="Open an image to edit, or use the shortcut." Classes="muted"
                            TextWrapping="Wrap" TextAlignment="Center" />
-                <Border x:Name="ShortcutBadge" Background="{StaticResource AccentWashBrush}" CornerRadius="8" Padding="9,4"
+                <Border x:Name="ShortcutBadge" Background="{DynamicResource SnipAccentWashBrush}" CornerRadius="8" Padding="9,4"
                         HorizontalAlignment="Center">
-                  <TextBlock x:Name="CaptureShortcutLabel" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
+                  <TextBlock x:Name="CaptureShortcutLabel" Foreground="{DynamicResource SnipAccentTextBrush}" FontWeight="SemiBold" />
                 </Border>
               </StackPanel>
             </Border>
           </Grid>
           <Border x:Name="CanvasStatus" IsVisible="False" IsHitTestVisible="False" Margin="12,8"
                   HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="380" Padding="9,5"
-                  Background="#F9FBFE" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="7">
+                  Background="{DynamicResource SnipRaisedBrush}" BorderBrush="{DynamicResource SnipDividerBrush}"
+                  BorderThickness="1" CornerRadius="7">
             <StackPanel Spacing="3">
               <TextBlock x:Name="StatusText" TextWrapping="Wrap" IsVisible="False" />
               <TextBlock x:Name="ShortcutStatus" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
             </StackPanel>
           </Border>
           <Border x:Name="ZoomBar" Grid.Row="1" IsVisible="False" Padding="6,4" Margin="6,0,6,8"
-                  HorizontalAlignment="Center" Background="#F9FBFE" CornerRadius="9">
+                  HorizontalAlignment="Center" Background="{DynamicResource SnipRaisedBrush}" CornerRadius="9">
             <WrapPanel Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Button x:Name="ZoomOutButton" Classes="action" Content="−" MinHeight="30" Padding="5,3" Width="26"
@@ -403,7 +396,7 @@
                 <Button x:Name="ZoomFitButton" Classes="action" Content="Fit" MinHeight="30" Padding="6,3"
                         AutomationProperties.Name="Fit image to window" ToolTip.Tip="Fit image to window" />
               </StackPanel>
-              <Border x:Name="DimensionsBadge" IsVisible="False" Background="#F0F4FA"
+              <Border x:Name="DimensionsBadge" IsVisible="False" Background="{DynamicResource SnipBadgeBrush}"
                       CornerRadius="7" Padding="7,3" VerticalAlignment="Center">
                 <TextBlock x:Name="DimensionsText" Classes="muted" FontWeight="Medium" />
               </Border>
@@ -412,7 +405,7 @@
         </Grid>
       </Border>
       <Border x:Name="HistoryRail" Grid.Column="2" Classes="historyRail" BorderThickness="1,0,0,0"
-              BorderBrush="{StaticResource DividerBrush}" Background="White">
+              BorderBrush="{DynamicResource SnipDividerBrush}" Background="{DynamicResource SnipWindowBrush}">
         <local:CaptureHistoryPanel x:Name="HistoryPanel" />
       </Border>
     </Grid>

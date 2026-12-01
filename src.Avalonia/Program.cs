@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
+using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using SnipIt.Services;
 
@@ -39,11 +39,11 @@ internal static class Program
     }
 }
 
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
     private bool quitting;
 
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {

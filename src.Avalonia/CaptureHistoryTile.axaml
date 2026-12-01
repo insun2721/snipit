@@ -10,8 +10,8 @@
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#C2D0E1" />
+      <Setter Property="Background" Value="{DynamicResource SnipPopupBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipTileBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Opacity" Value="0" />
       <Setter Property="IsHitTestVisible" Value="False" />
@@ -34,15 +34,15 @@
       <Setter Property="IsHitTestVisible" Value="True" />
     </Style>
     <Style Selector=":is(Button).tileAction:pointerover">
-      <Setter Property="Background" Value="#E8F2FF" />
-      <Setter Property="BorderBrush" Value="#9BBCE7" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipTileHoverBorderBrush}" />
     </Style>
     <Style Selector=":is(Button).tileAction:pressed">
-      <Setter Property="Background" Value="#D3E5FF" />
-      <Setter Property="BorderBrush" Value="#79A4DC" />
+      <Setter Property="Background" Value="{DynamicResource SnipTilePressedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipTilePressedBorderBrush}" />
     </Style>
     <Style Selector=":is(Button).tileAction:focus-visible">
-      <Setter Property="BorderBrush" Value="#1B64DA" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Path.checkGlyph">
       <Setter Property="IsVisible" Value="False" />
@@ -51,34 +51,34 @@
       <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="Border.tileFrame">
-      <Setter Property="BorderBrush" Value="#E0E7F0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="local|CaptureHistoryTile.marked Border.tileFrame">
-      <Setter Property="BorderBrush" Value="#1B64DA" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentTextBrush}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
   </UserControl.Styles>
-  <Border Classes="tileFrame" Background="#F2F6FB" CornerRadius="5" ClipToBounds="True" Height="94">
+  <Border Classes="tileFrame" Background="{DynamicResource SnipThumbnailBrush}" CornerRadius="5" ClipToBounds="True" Height="94">
     <Grid>
       <local:CaptureHistoryThumbnail Stretch="Uniform" />
       <ToggleButton x:Name="SelectCaptureButton" Classes="tileAction" Margin="4" HorizontalAlignment="Left"
                     VerticalAlignment="Top" AutomationProperties.Name="Select capture">
-        <Border Width="15" Height="15" BorderBrush="#48607E" BorderThickness="1" CornerRadius="2">
-          <Path Classes="checkGlyph" Data="M 2,6 L 5,9 10,3" Stroke="#1B64DA" StrokeThickness="1.7"
+        <Border Width="15" Height="15" BorderBrush="{DynamicResource SnipIconBrush}" BorderThickness="1" CornerRadius="2">
+          <Path Classes="checkGlyph" Data="M 2,6 L 5,9 10,3" Stroke="{DynamicResource SnipAccentTextBrush}" StrokeThickness="1.7"
                 HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
       </ToggleButton>
       <Button x:Name="PinCaptureButton" Classes="tileAction" Margin="4,4,35,4" HorizontalAlignment="Right"
               VerticalAlignment="Top" AutomationProperties.Name="Pin image">
         <Path Data="M 5,2 L 12,2 11,4 11,7 13,9 13,10 4,10 4,9 6,7 6,4 Z M 8.5,10 L 8.5,15"
-              Stroke="#225BAC" StrokeThickness="1.2" StrokeLineCap="Round" StrokeJoin="Round"
+              Stroke="{DynamicResource SnipPinGlyphBrush}" StrokeThickness="1.2" StrokeLineCap="Round" StrokeJoin="Round"
               HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <Button x:Name="DeleteCaptureButton" Classes="tileAction" Margin="4" HorizontalAlignment="Right"
               VerticalAlignment="Top" AutomationProperties.Name="Delete this capture">
         <Path Data="M 2,4 L 14,4 M 6,2 L 10,2 M 4,4 L 5,13 11,13 12,4 M 7,6 L 7,10 M 9,6 L 9,10"
-              Stroke="#B52E40" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"
+              Stroke="{DynamicResource SnipDangerBrush}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"
               HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
     </Grid>

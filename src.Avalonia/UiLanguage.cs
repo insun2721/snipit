@@ -102,6 +102,7 @@ internal static class UiLanguage
         ["Global capture shortcuts"] = "전역 캡처 단축키",
         ["Editor shortcuts · use a letter or leave blank"] = "편집 단축키 · 영문 한 글자 또는 비워 두기",
         ["Interface language"] = "앱 언어",
+        ["Theme"] = "테마", ["System"] = "시스템 설정", ["Light"] = "밝은 테마", ["Dark"] = "어두운 테마",
         ["Default save folder"] = "기본 저장 폴더", ["Choose where to save captures"] = "캡처를 저장할 폴더 선택",
         ["Automatic"] = "자동", ["Top left"] = "왼쪽 위", ["Top"] = "위",
         ["Top right"] = "오른쪽 위", ["Right"] = "오른쪽",

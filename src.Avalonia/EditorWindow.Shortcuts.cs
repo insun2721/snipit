@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 
 namespace SnipIt.Desktop;
 
@@ -47,9 +46,11 @@ internal sealed partial class EditorWindow
             foreach (var key in keys)
                 chips.Children.Add(new Border
                 {
-                    Background = Brush.Parse("#F0F4FA"), BorderBrush = Brush.Parse("#D5DEEA"), BorderThickness = new Thickness(1),
+                    [!Border.BackgroundProperty] = Palette.Brush("SnipBadgeBrush"),
+                    [!Border.BorderBrushProperty] = Palette.Brush("SnipBadgeBorderBrush"), BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2),
-                    Child = new TextBlock { Text = key, FontSize = 12, Foreground = Brush.Parse("#243349") }
+                    Child = new TextBlock { Text = key, FontSize = 12,
+                        [!TextBlock.ForegroundProperty] = Palette.Brush("SnipControlTextBrush") }
                 });
             var name = new TextBlock { Text = UiLanguage.Get(action), TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center };
@@ -105,7 +106,7 @@ internal sealed partial class EditorWindow
         Row("Close pinned image", "Esc", command + "W");
 
         var note = new TextBlock { Text = UiLanguage.Get("Change shortcuts in Settings."), TextWrapping = TextWrapping.Wrap,
-            Foreground = Brush.Parse("#586575"), VerticalAlignment = VerticalAlignment.Center };
+            [!TextBlock.ForegroundProperty] = Palette.Brush("SnipMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
         var close = new Button { Content = UiLanguage.Get("Close"), IsDefault = true, IsCancel = true,
             MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { note, close } };
@@ -118,7 +119,7 @@ internal sealed partial class EditorWindow
         var dialog = new Window
         {
             Title = UiLanguage.Get("SnipIt keyboard shortcuts"), Width = 460, Height = 600, MinWidth = 360, MinHeight = 300,
-            RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Brush.Parse("#191F28"),
+            [!ForegroundProperty] = Palette.Brush("SnipTextBrush"),
             FontSize = 13, WindowStartupLocation = WindowStartupLocation.CenterOwner, Icon = Icon, Content = layout
         };
         close.Click += (_, _) => dialog.Close();

@@ -49,6 +49,7 @@ internal sealed partial class EditorWindow : Window
     internal EditorWindow(string? initialPath)
     {
         UiLanguage.Korean = preferences.KoreanInterface;
+        Palette.Apply(preferences.Theme);
         InitializeComponent();
         Title = $"SnipIt v{CurrentVersion.ToString(3)}";
         using (var icon = AssetLoader.Open(new Uri(OperatingSystem.IsWindows()
@@ -215,14 +216,14 @@ internal sealed partial class EditorWindow : Window
         toolButtons.Add(EditorTool.Pencil, PencilButton);
         foreach (var (tool, name, glyph, tile) in new[]
         {
-            (EditorTool.Line, "Line", "╱", "#E8F2FF"), (EditorTool.Ellipse, "Ellipse", "◯", "#FFF0F2"),
-            (EditorTool.Text, "Text", "T", "#E9F8F2"), (EditorTool.Highlight, "Highlighter", "▰", "#FFF5D6"),
-            (EditorTool.Mosaic, "Mosaic", "▦", "#F3EDFF"), (EditorTool.Blur, "Blur", "◌", "#EBF2FA")
+            (EditorTool.Line, "Line", "╱", "SnipAccentWashBrush"), (EditorTool.Ellipse, "Ellipse", "◯", "SnipTintRoseBrush"),
+            (EditorTool.Text, "Text", "T", "SnipTintMintBrush"), (EditorTool.Highlight, "Highlighter", "▰", "SnipTintAmberBrush"),
+            (EditorTool.Mosaic, "Mosaic", "▦", "SnipTintVioletBrush"), (EditorTool.Blur, "Blur", "◌", "SnipTintSlateBrush")
         })
         {
             var icon = new Border
             {
-                Classes = { "toolTile" }, Background = Brush.Parse(tile),
+                Classes = { "toolTile" }, [!Border.BackgroundProperty] = Palette.Brush(tile),
                 Child = new TextBlock { Text = glyph, FontSize = 18, FontWeight = FontWeight.Medium,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
@@ -498,20 +499,21 @@ internal sealed partial class EditorWindow : Window
     {
         foreach (var (name, color) in StrokeColors)
         {
-            var button = new ToggleButton
+            var dot = new Border
             {
-                Classes = { "swatch" },
-                IsChecked = color == Surface.SelectedColor,
-                Content = new Border
-                {
-                    Width = 15,
-                    Height = 15,
-                    CornerRadius = new Avalonia.CornerRadius(8),
-                    Background = new SolidColorBrush(color),
-                    BorderThickness = color == Colors.White ? new Thickness(1) : default,
-                    BorderBrush = Brushes.Gray
-                }
+                Width = 15,
+                Height = 15,
+                CornerRadius = new Avalonia.CornerRadius(8),
+                Background = new SolidColorBrush(color),
+                BorderThickness = color == Colors.White ? new Thickness(1) : default,
+                BorderBrush = Brushes.Gray
             };
+            // The inks never change with the theme; the dark theme only draws a ring so the near-black one shows on its panel.
+            Control swatch = name == "Black"
+                ? new Panel { Children = { dot, new Border { CornerRadius = dot.CornerRadius, BorderThickness = new Thickness(1),
+                    [!Border.BorderBrushProperty] = Palette.Brush("SnipInkEdgeBrush") } } }
+                : dot;
+            var button = new ToggleButton { Classes = { "swatch" }, IsChecked = color == Surface.SelectedColor, Content = swatch };
             ToolTip.SetTip(button, name);
             AutomationProperties.SetName(button, name);
             button.Click += (_, _) =>

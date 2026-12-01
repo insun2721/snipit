@@ -16,9 +16,7 @@ internal sealed class SettingsWindow : Window
     internal SettingsWindow(DesktopPreferences preferences)
     {
         Title = UiLanguage.Get("SnipIt settings");
-        RequestedThemeVariant = ThemeVariant.Light;
-        Background = Brushes.White;
-        Foreground = Brush.Parse("#191F28");
+        this[!ForegroundProperty] = Palette.Brush("SnipTextBrush");
         FontSize = 13;
         Width = 520;
         Height = 640;
@@ -27,7 +25,8 @@ internal sealed class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var windows = OperatingSystem.IsWindows();
         var options = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 14, 0) };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Danger, IsVisible = false };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false,
+            [!TextBlock.ForegroundProperty] = Palette.Brush("SnipDangerBrush") };
 
         var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
         var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
@@ -53,6 +52,11 @@ internal sealed class SettingsWindow : Window
         updates.IsVisible = autoDownload.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
             SelectedIndex = preferences.KoreanInterface ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var theme = new ComboBox { ItemsSource = new[] { "System", "Light", "Dark" }.Select(UiLanguage.Get).ToArray(),
+            SelectedIndex = (int)preferences.Theme, HorizontalAlignment = HorizontalAlignment.Stretch };
+        // The choice shows at once in every open window; closing without Apply returns to the saved theme.
+        theme.SelectionChanged += (_, _) => Palette.Apply((AppTheme)theme.SelectedIndex);
+        Closed += (_, _) => Palette.Apply(preferences.Theme);
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
         AutomationProperties.SetName(directory, "Save folder");
         var browse = new Button { Content = "Browse…" };
@@ -83,6 +87,7 @@ internal sealed class SettingsWindow : Window
 
         // Both names are shown so the language can be found again from either interface.
         options.Children.Add(Setting("Language · 언어", language));
+        options.Children.Add(Setting("Theme", theme));
         Section(options, "Capture and editing", silent, silentSave, autoCopy, autoPin);
         if (windows)
             Add(options, cursor, sound);
@@ -132,17 +137,16 @@ internal sealed class SettingsWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Center };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 84,
             HorizontalContentAlignment = HorizontalAlignment.Center };
-        var accent = Brush.Parse("#1B64DA");
         Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary"))
         {
-            Setters = { new Setter(BackgroundProperty, accent), new Setter(ForegroundProperty, Brushes.White),
+            Setters = { new Setter(BackgroundProperty, Palette.Brush("SnipAccentBrush")), new Setter(ForegroundProperty, Brushes.White),
                 new Setter(FontWeightProperty, FontWeight.SemiBold) }
         });
-        foreach (var (state, color) in new[] { (":pointerover", "#1556BF"), (":pressed", "#104699") })
+        foreach (var (state, fill) in new[] { (":pointerover", "SnipAccentHoverBrush"), (":pressed", "SnipAccentPressedBrush") })
             Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary").Class(state).Template()
                 .OfType<Avalonia.Controls.Presenters.ContentPresenter>())
             {
-                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Brush.Parse(color)),
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Palette.Brush(fill)),
                     new Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, Brushes.White) }
             });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
@@ -215,6 +219,7 @@ internal sealed class SettingsWindow : Window
             preferences.CheckUpdates = updates.IsChecked == true;
             preferences.AutoDownloadUpdates = autoDownload.IsChecked == true;
             preferences.KoreanInterface = language.SelectedIndex == 1;
+            preferences.Theme = (AppTheme)Math.Max(0, theme.SelectedIndex);
             preferences.SaveDirectory = directory.Text?.Trim() ?? "";
             preferences.SaveFormat = formats.SelectedItem as string ?? "png";
             preferences.OverlayShade = (int)(shade.Value ?? 24);
@@ -228,14 +233,11 @@ internal sealed class SettingsWindow : Window
         };
     }
 
-    private static readonly IBrush Danger = Brush.Parse("#B52E40");
-    private static readonly IBrush Muted = Brush.Parse("#586575");
-
     private static TextBlock Label(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center,
         TextWrapping = TextWrapping.Wrap };
 
     private static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
-        Foreground = Muted, FontSize = 12 };
+        [!TextBlock.ForegroundProperty] = Palette.Brush("SnipMutedBrush"), FontSize = 12 };
 
     private static CheckBox Check(string label, bool enabled) => new() { Content = label, IsChecked = enabled };
 
@@ -243,7 +245,8 @@ internal sealed class SettingsWindow : Window
 
     private static void Section(StackPanel options, string title, params Control[] controls)
     {
-        options.Children.Add(new Border { Height = 1, Background = Brush.Parse("#E0E7F0"), Margin = new Thickness(0, 8, 0, 0) });
+        options.Children.Add(new Border { Height = 1, [!Border.BackgroundProperty] = Palette.Brush("SnipDividerBrush"),
+            Margin = new Thickness(0, 8, 0, 0) });
         options.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14,
             Margin = new Thickness(0, 4, 0, 2) });
         Add(options, controls);

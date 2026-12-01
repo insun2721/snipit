@@ -24,6 +24,7 @@ internal sealed class DesktopPreferences
     public bool CheckUpdates { get; set; } = true;
     public bool AutoDownloadUpdates { get; set; }
     public bool KoreanInterface { get; set; }
+    public AppTheme Theme { get; set; }
     public string SaveDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
     public string SaveFormat { get; set; } = "png";
     public int OverlayShade { get; set; } = 24;

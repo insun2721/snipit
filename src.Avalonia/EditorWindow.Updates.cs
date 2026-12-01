@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 using SnipIt.Services;
 
 namespace SnipIt.Desktop;
@@ -72,7 +71,6 @@ internal sealed partial class EditorWindow
         var bundled = OperatingSystem.IsWindows() ? UpdateInstaller.CanInstall : PortableUpdateInstaller.CanInstall;
         var install = new Button { Content = "Install and restart", IsVisible = bundled, IsEnabled = false };
         var dialog = new Window { Title = UiLanguage.Get("SnipIt update"), Width = 580, Height = 410,
-            RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, install } };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 8,

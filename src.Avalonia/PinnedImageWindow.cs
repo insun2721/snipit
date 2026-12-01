@@ -57,7 +57,6 @@ internal sealed class PinnedImageWindow : Window
         image = new Image { Source = bitmap, Stretch = Stretch.Uniform };
 
         Title = UiLanguage.Get("Pinned image");
-        RequestedThemeVariant = ThemeVariant.Light;
         WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.Manual;
         CanResize = CompositorMovesWindow;
@@ -70,7 +69,7 @@ internal sealed class PinnedImageWindow : Window
         var hand = new Cursor(StandardCursorType.Hand);
         var grip = new Border
         {
-            Background = Brush.Parse("#F2F6FB"), CornerRadius = new CornerRadius(5),
+            [!Border.BackgroundProperty] = Palette.Brush("SnipToolButtonBrush"), CornerRadius = new CornerRadius(5),
             Width = 31, Height = 30, Cursor = hand,
             Child = new TextBlock { Text = "⠿", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center }
@@ -172,7 +171,7 @@ internal sealed class PinnedImageWindow : Window
         Grid.SetColumn(actions, 2);
 
         status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        message = new Border { Background = Brushes.White, Padding = new Thickness(8, 4), Child = status,
+        message = new Border { [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"), Padding = new Thickness(8, 4), Child = status,
             IsVisible = false };
         statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         statusTimer.Tick += (_, _) => ShowStatus("");
@@ -195,8 +194,8 @@ internal sealed class PinnedImageWindow : Window
             args.Handled = true;
         };
         message.VerticalAlignment = VerticalAlignment.Bottom;
-        toolsBar = new Border { Background = Brushes.White, Padding = new Thickness(8, 4), Child = toolbar,
-            BorderBrush = Brush.Parse("#D9E3EF"), BorderThickness = new Thickness(1),
+        toolsBar = new Border { [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"), Padding = new Thickness(8, 4),
+            Child = toolbar, [!Border.BorderBrushProperty] = Palette.Brush("SnipPopupBorderBrush"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6), MinWidth = ToolbarWidth };
         toolsPopup = new Popup { PlacementTarget = body, Placement = PlacementMode.TopEdgeAlignedLeft,
             ShouldUseOverlayLayer = false, IsLightDismissEnabled = false, Topmost = true, Child = toolsBar };
@@ -242,7 +241,7 @@ internal sealed class PinnedImageWindow : Window
     {
         var button = new Button { Content = content, MinWidth = 30, Height = 30, Padding = new Thickness(6, 3),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = Brush.Parse("#F2F6FB"), CornerRadius = new CornerRadius(5) };
+            [!BackgroundProperty] = Palette.Brush("SnipToolButtonBrush"), CornerRadius = new CornerRadius(5) };
         AutomationProperties.SetName(button, UiLanguage.Get(label));
         ToolTip.SetTip(button, shortcut is null ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})");
         if (click is not null)

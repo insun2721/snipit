@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace SnipIt.Desktop;
@@ -73,9 +72,9 @@ internal sealed partial class EditorWindow
             Topmost = true, WindowStartupLocation = WindowStartupLocation.Manual,
             Position = new PixelPoint(screen.WorkingArea.Right - (int)(391 * screen.Scaling),
                 screen.WorkingArea.Bottom - (int)(79 * screen.Scaling)),
-            Content = new Border { Padding = new Thickness(12), Background = Brushes.White,
+            Content = new Border { Padding = new Thickness(12), [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"),
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                    Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"), Foreground = Brushes.Black,
+                    Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"),
                         VerticalAlignment = VerticalAlignment.Center }, open, save } } }
         };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };

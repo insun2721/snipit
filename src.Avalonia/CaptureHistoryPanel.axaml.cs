@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
@@ -11,7 +10,6 @@ internal enum HistoryImageAction { Open, Copy, Pin, Save, RecognizeText }
 
 internal sealed partial class CaptureHistoryPanel : UserControl
 {
-    private static readonly IBrush Danger = Brush.Parse("#B52E40");
     private readonly Avalonia.Threading.DispatcherTimer confirmTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private bool confirmingClear;
     private readonly HashSet<string> markedPaths = new(StringComparer.Ordinal);
@@ -156,17 +154,9 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         confirmingClear = confirming;
         ClearHistoryButton.Content = confirming
             ? UiLanguage.Format("Confirm delete all ({0})", Entries.ItemCount) : UiLanguage.Get("Delete all");
+        ClearHistoryButton.Classes.Set("confirm", confirming);
         if (confirming)
-        {
-            ClearHistoryButton.Foreground = Danger;
-            ClearHistoryButton.FontWeight = FontWeight.SemiBold;
             confirmTimer.Start();
-        }
-        else
-        {
-            ClearHistoryButton.ClearValue(ForegroundProperty);
-            ClearHistoryButton.ClearValue(FontWeightProperty);
-        }
     }
 
     // Keeps the keyboard on the list so several captures can be removed with repeated Delete presses.

@@ -12,11 +12,15 @@
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#E8F2FF" />
-      <Setter Property="BorderBrush" Value="#3182F6" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipFocusRingBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#DCEBFF" />
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashHoverBrush}" />
+    </Style>
+    <Style Selector="Button.confirm">
+      <Setter Property="Foreground" Value="{DynamicResource SnipDangerBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="ListBoxItem:focus-visible :is(Button).tileAction">
       <Setter Property="Opacity" Value="1" />
@@ -30,12 +34,12 @@
               Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="Open history folder">
         <Path Data="M 1,12 L 1,3 L 6,3 L 8,5 L 14,5 L 14,7 M 1,12 L 4,7 L 16,7 L 13,12 Z"
-              Stroke="#48607E" StrokeThickness="1.5" />
+              Stroke="{DynamicResource SnipIconBrush}" StrokeThickness="1.5" />
       </Button>
       <Button x:Name="ClosePanelButton" Grid.Column="2" Background="Transparent" Width="31" Height="32"
               Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="Hide capture history" ToolTip.Tip="Hide capture history">
-        <Path Data="M 3,3 L 11,11 M 11,3 L 3,11" Stroke="#48607E" StrokeThickness="1.5"
+        <Path Data="M 3,3 L 11,11 M 11,3 L 3,11" Stroke="{DynamicResource SnipIconBrush}" StrokeThickness="1.5"
               StrokeLineCap="Round" />
       </Button>
     </Grid>
