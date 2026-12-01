@@ -12,12 +12,22 @@ internal sealed record PreparedUpdate(UpdateRelease Release, string Path, string
 
 internal sealed class GitHubUpdateClient(HttpClient http)
 {
-    internal const string LatestUrl = "https://api.github.com/repos/svrforum/snipit/releases/latest";
+#if AVALONIA
+    private const string Repository = "insun2721/snipit";
+#else
+    private const string Repository = "svrforum/snipit";
+#endif
+    internal const string LatestUrl = $"https://api.github.com/repos/{Repository}/releases/latest";
     private const long MaxDownloadBytes = 300L * 1024 * 1024;
-#if WINUI
+#if AVALONIA
+    internal const string ExecutableAsset = "SnipIt-Avalonia.exe";
+    private const string CheckUrl = $"https://api.github.com/repos/{Repository}/releases?per_page=30";
+#elif WINUI
     internal const string ExecutableAsset = "SnipIt-WinUI.exe";
+    private const string CheckUrl = LatestUrl;
 #else
     internal const string ExecutableAsset = "SnipIt.exe";
+    private const string CheckUrl = LatestUrl;
 #endif
 
     internal static Version? ParseVersion(string tag) =>
@@ -40,7 +50,7 @@ internal sealed class GitHubUpdateClient(HttpClient http)
         Uri AssetUri(JsonElement asset)
         {
             var uri = new Uri(asset.GetProperty("browser_download_url").GetString()!, UriKind.Absolute);
-            var prefix = $"/svrforum/snipit/releases/download/{Uri.EscapeDataString(tag)}/";
+            var prefix = $"/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/";
             if (uri.Scheme != "https" || uri.Host != "github.com" || !uri.IsDefaultPort ||
                 uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
                 !uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
@@ -66,11 +76,23 @@ internal sealed class GitHubUpdateClient(HttpClient http)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        using var request = Request(LatestUrl);
+        using var request = Request(CheckUrl);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
-        return ParseRelease(await ReadLimitedText(response, 1024 * 1024, timeout.Token).ConfigureAwait(false), current, allowSameVersion);
+        var json = await ReadLimitedText(response, 1024 * 1024, timeout.Token).ConfigureAwait(false);
+#if AVALONIA
+        using var document = JsonDocument.Parse(json);
+        var candidate = document.RootElement.EnumerateArray()
+            .Where(release => !release.GetProperty("draft").GetBoolean() && !release.GetProperty("prerelease").GetBoolean())
+            .Where(release => release.GetProperty("assets").EnumerateArray()
+                .Any(asset => asset.GetProperty("name").GetString() == ExecutableAsset))
+            .OrderByDescending(release => ParseVersion(release.GetProperty("tag_name").GetString() ?? ""))
+            .FirstOrDefault();
+        return candidate.ValueKind == JsonValueKind.Undefined ? null : ParseRelease(candidate.GetRawText(), current, allowSameVersion);
+#else
+        return ParseRelease(json, current, allowSameVersion);
+#endif
     }
 
     private static async Task<string> ReadLimitedText(HttpResponseMessage response, int limit, CancellationToken token)
