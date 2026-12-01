@@ -40,6 +40,7 @@ internal sealed partial class EditorWindow : Window
     internal bool SilentCapture => preferences.SilentCapture;
     internal bool StartInTray => preferences.StartInTray;
     internal event Action? SilentCaptureChanged;
+    internal event Action? InterfaceLanguageChanged;
     internal Action? ExitApplication { get; set; }
 
     internal EditorWindow(string? initialPath)
@@ -299,6 +300,7 @@ internal sealed partial class EditorWindow : Window
         await RunAsync(async () =>
         {
             var oldLogin = preferences.RunAtLogin;
+            var oldLanguage = preferences.KoreanInterface;
             var oldHistoryLimit = preferences.HistoryLimit;
             if (!await new SettingsWindow(preferences).ShowDialog<bool>(this))
                 return;
@@ -314,6 +316,18 @@ internal sealed partial class EditorWindow : Window
             var saved = SavePreferences();
             if (!saved)
                 preferences.HistoryLimit = oldHistoryLimit;
+            if (oldLanguage != preferences.KoreanInterface)
+            {
+                UiLanguage.Korean = preferences.KoreanInterface;
+                UiLanguage.Apply(this);
+                HistoryPanel.RefreshLanguage();
+                foreach (var pin in pinnedImages)
+                    UiLanguage.Apply(pin);
+                if (captureToast is { } toast)
+                    UiLanguage.Apply(toast);
+                UpdateToolOptions();
+                InterfaceLanguageChanged?.Invoke();
+            }
             ApplyPreferences();
             SilentCaptureChanged?.Invoke();
             if (saved && preferences.CaptureHistory && preferences.HistoryLimit > 0)

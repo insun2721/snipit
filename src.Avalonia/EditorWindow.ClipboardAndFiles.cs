@@ -51,7 +51,7 @@ internal sealed partial class EditorWindow
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Open an image",
+            Title = UiLanguage.Get("Open an image"),
             FileTypeFilter = [FilePickerFileTypes.ImageAll]
         });
         if (files.Count == 0)
@@ -92,7 +92,7 @@ internal sealed partial class EditorWindow
         var suggested = format switch { "jpg" => 1, "bmp" => 2, "gif" => 3, _ => 0 };
         using var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Save screenshot",
+            Title = UiLanguage.Get("Save screenshot"),
             SuggestedFileName = $"SnipIt.{format}",
             DefaultExtension = format,
             SuggestedStartLocation = defaultFolder,

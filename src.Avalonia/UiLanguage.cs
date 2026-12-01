@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.LogicalTree;
 
 namespace SnipIt.Desktop;
@@ -100,28 +101,85 @@ internal static class UiLanguage
         ["Combine duplicate GIF frames"] = "동일한 GIF 프레임 합치기",
         ["Global capture shortcuts"] = "전역 캡처 단축키",
         ["Editor shortcuts · use a letter or leave blank"] = "편집 단축키 · 영문 한 글자 또는 비워 두기",
-        ["Interface language (restart required)"] = "앱 언어 (재시작 필요)"
+        ["Interface language"] = "앱 언어",
+        ["Default save folder"] = "기본 저장 폴더", ["Choose where to save captures"] = "캡처를 저장할 폴더 선택",
+        ["Automatic"] = "자동", ["Top left"] = "왼쪽 위", ["Top"] = "위",
+        ["Top right"] = "오른쪽 위", ["Right"] = "오른쪽",
+        ["Bottom right"] = "오른쪽 아래", ["Bottom"] = "아래",
+        ["Bottom left"] = "왼쪽 아래", ["Left"] = "왼쪽",
+        ["Region"] = "영역 캡처", ["Desktop"] = "전체 화면", ["Window"] = "활성 창",
+        ["Gif"] = "GIF 녹화", ["LastSilent"] = "최근 사일런트 캡처 열기", ["Scrolling"] = "스크롤 캡처",
+        ["None"] = "선택", ["Pencil"] = "자유 그리기", ["Highlight"] = "형광펜",
+        ["Open an image"] = "이미지 열기", ["Save screenshot"] = "스크린샷 저장",
+        ["Recognizing text…"] = "텍스트 인식 중…", ["Clipboard unavailable."] = "클립보드를 사용할 수 없습니다.",
+        ["Silent capture enabled."] = "사일런트 캡처를 켰습니다.",
+        ["Silent capture disabled."] = "사일런트 캡처를 껐습니다.",
+        ["Assign a different letter to each editor shortcut."] = "편집 단축키마다 서로 다른 글자를 지정하세요.",
+        ["Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."] =
+            "Ctrl+Shift+C, PrintScreen처럼 서로 다른 전역 단축키를 지정하세요."
     };
 
     internal static string Get(string text) => Korean && Translations.TryGetValue(text, out var translation) ? translation : text;
 
+    private static readonly Dictionary<string, string> English = Translations
+        .GroupBy(pair => pair.Value, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => group.First().Key, StringComparer.Ordinal);
+
     internal static void Apply(Control root)
     {
-        if (!Korean)
-            return;
+        ApplyControl(root);
         foreach (var control in root.GetLogicalDescendants().OfType<Control>())
+            ApplyControl(control);
+    }
+
+    private static void ApplyControl(Control control)
+    {
+        switch (control)
         {
-            switch (control)
-            {
-                case TextBlock { Text: { } value } text: text.Text = Get(value); break;
-                case ContentControl { Content: string value } content: content.Content = Get(value); break;
-                case MenuItem { Header: string value } menu: menu.Header = Get(value); break;
-            }
-            if (AutomationProperties.GetName(control) is { } name)
-                AutomationProperties.SetName(control, Get(name));
-            if (control is Button { Flyout: MenuFlyout flyout })
-                foreach (var item in flyout.Items.OfType<MenuItem>())
-                    if (item.Header is string header) item.Header = Get(header);
+            case Window window:
+                Update(window.Title, value => window.Title = value);
+                break;
+            case TextBlock text:
+                Update(text.Text, value => text.Text = value);
+                break;
+            case TextBox input:
+                Update(input.PlaceholderText, value => input.PlaceholderText = value);
+                break;
+            case MenuItem { Header: string header } menu:
+                Update(header, value => menu.Header = value);
+                break;
+            case ContentControl { Content: string label } content:
+                Update(label, value => content.Content = value);
+                break;
         }
+        Update(AutomationProperties.GetName(control), value => AutomationProperties.SetName(control, value));
+        Update(ToolTip.GetTip(control) as string, value => ToolTip.SetTip(control, value));
+        if (control is Button { Flyout: MenuFlyout flyout })
+            ApplyMenu(flyout.Items.OfType<MenuItem>());
+        if (control.ContextMenu is { } context)
+            ApplyMenu(context.Items.OfType<MenuItem>());
+        if (control is Popup { Child: Control child })
+            Apply(child);
+    }
+
+    private static void ApplyMenu(IEnumerable<MenuItem> items)
+    {
+        foreach (var item in items)
+        {
+            ApplyControl(item);
+            ApplyMenu(item.Items.OfType<MenuItem>());
+        }
+    }
+
+    private static void Update(string? label, Action<string> setter)
+    {
+        if (label is null)
+            return;
+        var lookup = Korean ? Translations : English;
+        if (lookup.TryGetValue(label, out var translation))
+            setter(translation);
+        else if (label.IndexOf(" (v", StringComparison.Ordinal) is > 0 and var version &&
+                 lookup.TryGetValue(label[..version], out var prefix))
+            setter(prefix + label[version..]);
     }
 }

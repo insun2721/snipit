@@ -92,6 +92,14 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         }
     }
 
+    internal void RefreshLanguage()
+    {
+        foreach (var tile in Entries.GetVisualDescendants().OfType<CaptureHistoryTile>())
+            UiLanguage.Apply(tile);
+        ClearHistoryButton.Content = UiLanguage.Get(confirmingClear ? "Confirm delete all" : "Delete all");
+        UpdateActions();
+    }
+
     internal bool IsMarked(CaptureHistory.Entry entry) => markedPaths.Contains(entry.Path);
 
     internal void MarkCapture(CaptureHistory.Entry entry, bool selected)

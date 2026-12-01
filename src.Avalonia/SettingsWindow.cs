@@ -48,11 +48,12 @@ internal sealed class SettingsWindow : Window
         updates.IsVisible = autoDownload.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
             SelectedIndex = preferences.KoreanInterface ? 1 : 0 };
+        AutomationProperties.SetName(language, "Interface language");
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
         var browse = new Button { Content = "Browse…" };
         browse.Click += async (_, _) =>
         {
-            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to save captures" });
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Get("Choose where to save captures") });
             if (folders.Count > 0)
             {
                 using var folder = folders[0];
@@ -65,13 +66,13 @@ internal sealed class SettingsWindow : Window
         var formats = new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat };
         var shade = new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100) };
         var loupe = new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
-            "Bottom right", "Bottom", "Bottom left", "Left" }, SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) };
+            "Bottom right", "Bottom", "Bottom left", "Left" }.Select(UiLanguage.Get).ToArray(), SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) };
         var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
         foreach (var control in new Control[] { silent, silentSave, autoCopy, autoPin, history, historyLimitRow, historyLimitHint,
             cursor, sound, startInTray, runAtLogin,
-            fit, updates, autoDownload, Label("Interface language (restart required)"), language,
+            fit, updates, autoDownload, Label("Interface language"), language,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
             Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
             Label("GIF frames per second · Windows"), fps, Label("GIF time limit (seconds) · Windows"), duration, skip })
@@ -122,7 +123,7 @@ internal sealed class SettingsWindow : Window
                 else if (letter.Length != 1 || letter[0] is < 'A' or > 'Z' ||
                     !Enum.TryParse<Key>(letter, out var key) || !seen.Add(key))
                 {
-                    status.Text = "Assign a different letter to each editor shortcut.";
+                    status.Text = UiLanguage.Get("Assign a different letter to each editor shortcut.");
                     return;
                 }
                 else
@@ -137,7 +138,7 @@ internal sealed class SettingsWindow : Window
                 if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
                     !captureGestures.Add(gesture!)))
                 {
-                    status.Text = "Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.";
+                    status.Text = UiLanguage.Get("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.");
                     return;
                 }
                 captures[mode] = binding;

@@ -96,9 +96,11 @@ internal sealed class App : Application
     {
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var menu = new NativeMenu();
+        var menuLabels = new Dictionary<NativeMenuItem, string>();
         void Add(string title, Action action)
         {
             var item = new NativeMenuItem(UiLanguage.Get(title));
+            menuLabels.Add(item, title);
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
@@ -122,10 +124,16 @@ internal sealed class App : Application
         editor.SilentCaptureChanged += () => silent.IsChecked = editor.SilentCapture;
         silent.IsChecked = editor.SilentCapture;
         menu.Items.Add(silent);
+        menuLabels.Add(silent, "Silent capture");
         Add("Close all pinned images", editor.ClosePinnedImages);
         Add("Settings", editor.ShowSettings);
         menu.Items.Add(new NativeMenuItemSeparator());
         Add("Exit SnipIt", () => editor.ExitApplication?.Invoke());
+        editor.InterfaceLanguageChanged += () =>
+        {
+            foreach (var (item, label) in menuLabels)
+                item.Header = UiLanguage.Get(label);
+        };
 
         var tray = new TrayIcon { Icon = editor.Icon, ToolTipText = "SnipIt", Menu = menu, IsVisible = true };
         tray.Clicked += (_, _) => editor.ShowEditor();
