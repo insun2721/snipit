@@ -38,6 +38,7 @@ internal sealed class SettingsWindow : Window
         history.IsCheckedChanged += (_, _) => historyLimitRow.IsEnabled = historyLimitHint.IsEnabled = history.IsChecked == true;
         var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
         var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
+        var autoPin = Check("Pin new captures above other windows", preferences.PinNewCaptures);
         var sound = Check("Play a capture sound (Windows)", preferences.PlayCaptureSound);
         var startInTray = Check("Start in tray", preferences.StartInTray);
         var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
@@ -68,7 +69,7 @@ internal sealed class SettingsWindow : Window
         var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { silent, silentSave, autoCopy, history, historyLimitRow, historyLimitHint,
+        foreach (var control in new Control[] { silent, silentSave, autoCopy, autoPin, history, historyLimitRow, historyLimitHint,
             cursor, sound, startInTray, runAtLogin,
             fit, updates, autoDownload, Label("Interface language (restart required)"), language,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
@@ -148,6 +149,7 @@ internal sealed class SettingsWindow : Window
             preferences.HistoryLimit = (int)(historyLimit.Value ?? preferences.HistoryLimit);
             preferences.IncludeCursor = cursor.IsChecked == true;
             preferences.CopyOnCapture = autoCopy.IsChecked == true;
+            preferences.PinNewCaptures = autoPin.IsChecked == true;
             preferences.PlayCaptureSound = sound.IsChecked == true;
             preferences.StartInTray = startInTray.IsChecked == true;
             preferences.RunAtLogin = runAtLogin.IsChecked == true;

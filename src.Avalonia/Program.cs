@@ -64,7 +64,23 @@ internal sealed class App : Application
             if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
                 InstallTray(desktop, editor);
             else if (OperatingSystem.IsLinux())
+            {
+                editor.Closing += (_, args) =>
+                {
+                    if (!quitting && editor.HasPinnedImages && desktop.ShutdownMode != ShutdownMode.OnExplicitShutdown &&
+                        args.CloseReason == WindowCloseReason.WindowClosing)
+                    {
+                        args.Cancel = true;
+                        editor.Hide();
+                    }
+                };
+                editor.LastPinClosed += () =>
+                {
+                    if (!quitting && !editor.IsVisible && desktop.ShutdownMode != ShutdownMode.OnExplicitShutdown)
+                        editor.Close();
+                };
                 _ = InstallLinuxTrayAsync(desktop, editor);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -89,6 +105,7 @@ internal sealed class App : Application
 
         Add("Open SnipIt", editor.ShowEditor);
         Add("Select area", async () => await editor.RunCaptureAsync(CaptureMode.Region, editOnEscape: true));
+        Add("Capture and pin", async () => await editor.RunCaptureAsync(CaptureMode.Region, pin: true));
         if (OperatingSystem.IsWindows())
         {
             Add("Full screen", async () => await editor.RunCaptureAsync(CaptureMode.Desktop));
@@ -98,12 +115,14 @@ internal sealed class App : Application
         }
         menu.Items.Add(new NativeMenuItemSeparator());
         Add("Paste image", async () => await editor.PasteFromTrayAsync());
+        Add("Pin clipboard image", async () => await editor.PinClipboardImageAsync());
         Add("Open last silent capture", editor.OpenLastSilentCapture);
         var silent = new NativeMenuItem(UiLanguage.Get("Silent capture")) { ToggleType = MenuItemToggleType.CheckBox };
         silent.Click += (_, _) => editor.SetSilentCapture(!editor.SilentCapture);
         editor.SilentCaptureChanged += () => silent.IsChecked = editor.SilentCapture;
         silent.IsChecked = editor.SilentCapture;
         menu.Items.Add(silent);
+        Add("Close all pinned images", editor.ClosePinnedImages);
         Add("Settings", editor.ShowSettings);
         menu.Items.Add(new NativeMenuItemSeparator());
         Add("Exit SnipIt", () => editor.ExitApplication?.Invoke());

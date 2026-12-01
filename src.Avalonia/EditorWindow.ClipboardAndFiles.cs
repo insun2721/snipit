@@ -13,8 +13,13 @@ internal sealed partial class EditorWindow
     {
         if (Surface.Document is not { } document)
             return;
+        await RecognizeImageTextAsync(document.Export(Surface.ExportRegion));
+    }
+
+    private async Task RecognizeImageTextAsync(byte[] bytes)
+    {
         SetStatus("Recognizing text…");
-        var text = await TextRecognition.ReadAsync(document.Export(Surface.ExportRegion), closing.Token);
+        var text = await TextRecognition.ReadAsync(bytes, closing.Token);
         if (text.Length == 0)
         {
             SetStatus("No text recognized.");
@@ -61,7 +66,7 @@ internal sealed partial class EditorWindow
 
     private Task SaveAsync() => SaveImageAsync(Surface.Document!.Export(Surface.ExportRegion));
 
-    private async Task SaveImageAsync(byte[] png, bool directly = false)
+    private async Task SaveImageAsync(byte[] png, bool directly = false, TopLevel? owner = null)
     {
         var format = preferences.SaveFormat is "png" or "jpg" or "bmp" or "gif" ? preferences.SaveFormat : "png";
         if (directly)
@@ -76,15 +81,16 @@ internal sealed partial class EditorWindow
             SetStatus($"Saved {name}");
             return;
         }
+        var storage = (owner ?? this).StorageProvider;
         using var defaultFolder = !string.IsNullOrWhiteSpace(preferences.SaveDirectory) && Directory.Exists(preferences.SaveDirectory)
-            ? await StorageProvider.TryGetFolderFromPathAsync(preferences.SaveDirectory)
+            ? await storage.TryGetFolderFromPathAsync(preferences.SaveDirectory)
             : null;
         FilePickerFileType[] formats = [FilePickerFileTypes.ImagePng,
             new FilePickerFileType("JPEG image") { Patterns = ["*.jpg", "*.jpeg"] },
             new FilePickerFileType("Bitmap image") { Patterns = ["*.bmp"] },
             new FilePickerFileType("GIF image") { Patterns = ["*.gif"] }];
         var suggested = format switch { "jpg" => 1, "bmp" => 2, "gif" => 3, _ => 0 };
-        using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        using var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save screenshot",
             SuggestedFileName = $"SnipIt.{format}",
@@ -105,15 +111,17 @@ internal sealed partial class EditorWindow
         SetStatus($"Saved {file.Name}");
     }
 
-    private async Task CopyAsync()
+    private Task CopyAsync() => CopyImageWithStatusAsync(Surface.Document!.Export(Surface.ExportRegion));
+
+    private async Task CopyImageWithStatusAsync(byte[] bytes)
     {
-        await CopyImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+        await CopyImageAsync(bytes);
         SetStatus("Copied to clipboard.");
     }
 
-    private async Task CopyImageAsync(byte[] bytes)
+    private async Task CopyImageAsync(byte[] bytes, TopLevel? owner = null)
     {
-        var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
+        var clipboard = (owner ?? this).Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
         using var stream = new MemoryStream(bytes);
         // The clipboard may request the image after SetBitmapAsync has completed.
         var bitmap = new Bitmap(stream);
@@ -133,15 +141,21 @@ internal sealed partial class EditorWindow
 
     private async Task PasteAsync()
     {
+        if (await ReadClipboardImageAsync() is { } bytes)
+            ShowImage(bytes);
+    }
+
+    private async Task<byte[]?> ReadClipboardImageAsync()
+    {
         var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
         var bitmap = await clipboard.TryGetBitmapAsync();
         if (bitmap is null)
         {
             SetStatus("No image on the clipboard.");
-            return;
+            return null;
         }
         using var stream = new MemoryStream();
         bitmap.Save(stream, new PngBitmapEncoderOptions());
-        ShowImage(stream.ToArray());
+        return stream.ToArray();
     }
 }

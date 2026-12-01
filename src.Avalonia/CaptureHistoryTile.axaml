@@ -15,31 +15,34 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Opacity" Value="0" />
       <Setter Property="IsHitTestVisible" Value="False" />
-    </Style>
-    <Style Selector="local|CaptureHistoryTile:pointerover :is(Button).tileAction, :is(Button).tileAction:focus-visible, ToggleButton.tileAction:checked">
-      <Setter Property="Opacity" Value="1" />
-      <Setter Property="IsHitTestVisible" Value="True" />
-    </Style>
-    <Style Selector="Button.tileDelete">
       <Setter Property="Template">
         <ControlTemplate TargetType="Button">
-          <ContentPresenter x:Name="DeletePresenter"
+          <ContentPresenter x:Name="TileActionSurface"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}"
                             Content="{TemplateBinding Content}"
-                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
         </ControlTemplate>
       </Setter>
     </Style>
-    <Style Selector="Button.tileDelete:pointerover">
-      <Setter Property="Background" Value="#FFF1F3" />
-      <Setter Property="BorderBrush" Value="#E5A2AD" />
+    <Style Selector="local|CaptureHistoryTile:pointerover :is(Button).tileAction, :is(Button).tileAction:focus-visible, ToggleButton.tileAction:checked">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
     </Style>
-    <Style Selector="Button.tileDelete:pressed">
-      <Setter Property="Background" Value="#FFE1E7" />
-      <Setter Property="BorderBrush" Value="#CF6A80" />
+    <Style Selector=":is(Button).tileAction:pointerover">
+      <Setter Property="Background" Value="#E8F2FF" />
+      <Setter Property="BorderBrush" Value="#9BBCE7" />
+    </Style>
+    <Style Selector=":is(Button).tileAction:pressed">
+      <Setter Property="Background" Value="#D3E5FF" />
+      <Setter Property="BorderBrush" Value="#79A4DC" />
+    </Style>
+    <Style Selector=":is(Button).tileAction:focus-visible">
+      <Setter Property="BorderBrush" Value="#1B64DA" />
     </Style>
     <Style Selector="Path.checkGlyph">
       <Setter Property="IsVisible" Value="False" />
@@ -61,12 +64,18 @@
       <local:CaptureHistoryThumbnail Stretch="Uniform" />
       <ToggleButton x:Name="SelectCaptureButton" Classes="tileAction" Margin="4" HorizontalAlignment="Left"
                     VerticalAlignment="Top" AutomationProperties.Name="Select capture">
-        <Border Width="15" Height="15" Background="White" BorderBrush="#48607E" BorderThickness="1" CornerRadius="2">
+        <Border Width="15" Height="15" BorderBrush="#48607E" BorderThickness="1" CornerRadius="2">
           <Path Classes="checkGlyph" Data="M 2,6 L 5,9 10,3" Stroke="#1B64DA" StrokeThickness="1.7"
                 HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
       </ToggleButton>
-      <Button x:Name="DeleteCaptureButton" Classes="tileAction tileDelete" Margin="4" HorizontalAlignment="Right"
+      <Button x:Name="PinCaptureButton" Classes="tileAction" Margin="4,4,35,4" HorizontalAlignment="Right"
+              VerticalAlignment="Top" AutomationProperties.Name="Pin image">
+        <Path Data="M 5,2 L 12,2 11,4 11,7 13,9 13,10 4,10 4,9 6,7 6,4 Z M 8.5,10 L 8.5,15"
+              Stroke="#225BAC" StrokeThickness="1.2" StrokeLineCap="Round" StrokeJoin="Round"
+              HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Button>
+      <Button x:Name="DeleteCaptureButton" Classes="tileAction" Margin="4" HorizontalAlignment="Right"
               VerticalAlignment="Top" AutomationProperties.Name="Delete this capture">
         <Path Data="M 2,4 L 14,4 M 6,2 L 10,2 M 4,4 L 5,13 11,13 12,4 M 7,6 L 7,10 M 9,6 L 9,10"
               Stroke="#B52E40" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"

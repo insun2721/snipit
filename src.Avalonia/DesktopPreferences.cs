@@ -16,6 +16,7 @@ internal sealed class DesktopPreferences
     public int HistoryLimit { get; set; }
     public bool IncludeCursor { get; set; }
     public bool CopyOnCapture { get; set; } = true;
+    public bool PinNewCaptures { get; set; }
     public bool PlayCaptureSound { get; set; }
     public bool StartInTray { get; set; }
     public bool RunAtLogin { get; set; }

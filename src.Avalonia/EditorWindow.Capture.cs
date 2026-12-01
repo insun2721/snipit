@@ -8,7 +8,7 @@ namespace SnipIt.Desktop;
 
 internal sealed partial class EditorWindow
 {
-    internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false)
+    internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false, bool pin = false)
     {
         if (mode == CaptureMode.LastSilent)
         {
@@ -24,7 +24,7 @@ internal sealed partial class EditorWindow
             }
             return RunAsync(RecordGifAsync);
         }
-        return RunAsync(() => CaptureAsync(mode, editOnEscape));
+        return RunAsync(() => CaptureAsync(mode, editOnEscape, pin));
     }
 
     private async Task RecordGifAsync()
@@ -101,7 +101,7 @@ internal sealed partial class EditorWindow
         timer.Start();
     }
 
-    private async Task CaptureAsync(CaptureMode mode, bool editOnEscape)
+    private async Task CaptureAsync(CaptureMode mode, bool editOnEscape, bool pin)
     {
         var cancellationToken = closing.Token;
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
@@ -113,7 +113,7 @@ internal sealed partial class EditorWindow
 
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
-            : (OperatingSystem.IsMacOS()
+            : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
                 ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
                 : await PlatformCapture.CaptureAsync(cancellationToken), false);
 
@@ -140,12 +140,21 @@ internal sealed partial class EditorWindow
                 historyError = exception.Message;
             }
         }
-        if (SilentCapture && !forceEditor)
+        var pinCapture = (pin || preferences.PinNewCaptures) && (!forceEditor || mode == CaptureMode.Scrolling);
+        var silentCapture = !forceEditor && SilentCapture;
+        if (pinCapture || silentCapture)
         {
-            lastSilentCapture = bytes;
-            lastSilentHistory = saved;
-            await CopyImageAsync(bytes);
-            ShowCaptureToast();
+            if (silentCapture)
+            {
+                lastSilentCapture = bytes;
+                lastSilentHistory = saved;
+            }
+            if (pinCapture)
+                ShowPinnedImage(bytes);
+            if (silentCapture || preferences.CopyOnCapture)
+                await CopyImageAsync(bytes);
+            if (!pinCapture)
+                ShowCaptureToast();
             if (HistoryRail.IsVisible && IsVisible)
                 HistoryPanel.Reload(saved);
             if (historyError is not null)

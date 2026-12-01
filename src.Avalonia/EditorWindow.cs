@@ -46,8 +46,7 @@ internal sealed partial class EditorWindow : Window
     {
         UiLanguage.Korean = preferences.KoreanInterface;
         InitializeComponent();
-        var version = CurrentVersion;
-        Title = $"SnipIt v{version.ToString(version.Revision > 0 ? 4 : 3)}";
+        Title = $"SnipIt v{CurrentVersion.ToString(3)}";
         using (var icon = AssetLoader.Open(new Uri(OperatingSystem.IsWindows()
             ? "avares://SnipIt-Avalonia/Assets/icon.ico"
             : "avares://SnipIt-Avalonia/Assets/brand-icon.png")))
@@ -65,9 +64,13 @@ internal sealed partial class EditorWindow : Window
         StrokeWidthPicker.SelectionChanged += (_, _) =>
             Surface.SelectedWidth = StrokeWidthPicker.SelectedItem is StrokeWidthOption option ? option.Pixels : 4;
         InitializeInlineText();
+        InitializeImageContextMenu();
         InitializeTools();
 
-        CaptureModesButton.IsVisible = OperatingSystem.IsWindows();
+        var windowsCaptureModes = OperatingSystem.IsWindows();
+        RegionModeItem.IsVisible = DesktopModeItem.IsVisible = WindowModeItem.IsVisible =
+            GifModeItem.IsVisible = ScrollingModeItem.IsVisible = windowsCaptureModes;
+        PinCaptureModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region, pin: true);
         CaptureButton.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
         RegionModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
         DesktopModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Desktop);
@@ -103,9 +106,12 @@ internal sealed partial class EditorWindow : Window
         SaveButton.Click += async (_, _) => await RunAsync(SaveAsync);
         PasteItem.Click += async (_, _) => await RunAsync(PasteAsync);
         OcrItem.Click += async (_, _) => await RunAsync(RecognizeTextAsync);
+        PinImageItem.Click += async (_, _) => await RunAsync(PinCurrentImageAsync);
+        PinClipboardItem.Click += async (_, _) => await PinClipboardImageAsync();
+        ClosePinsItem.Click += (_, _) => ClosePinnedImages();
         HistoryItem.Click += (_, _) => SetHistoryVisible(true);
         HistoryPanel.HideRequested += () => SetHistoryVisible(false);
-        HistoryPanel.OpenRequested += async entry => await OpenHistoryEntryAsync(entry);
+        HistoryPanel.ImageActionRequested += async (entry, action) => await RunHistoryImageActionAsync(entry, action);
         FitItem.Click += (_, _) => Surface.SetFit(true);
         ActualSizeItem.Click += (_, _) => Surface.SetFit(false);
         ZoomFitButton.Click += (_, _) => Surface.SetFit(true);
@@ -136,6 +142,7 @@ internal sealed partial class EditorWindow : Window
         Closed += (_, _) =>
         {
             closing.Cancel();
+            ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
             Surface.Document?.Dispose();
@@ -205,6 +212,12 @@ internal sealed partial class EditorWindow : Window
         {
             e.Handled = true;
             await RunCaptureAsync(CaptureMode.Region, editOnEscape: true);
+        }
+        else if (!busy && e.Key == Key.P && Surface.Document is not null &&
+            e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            await RunAsync(PinCurrentImageAsync);
         }
         else if (!busy && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta &&
             e.Key is Key.Z or Key.Y)
@@ -319,14 +332,6 @@ internal sealed partial class EditorWindow : Window
         if (visible)
             HistoryPanel.Reload();
     }
-
-    private Task OpenHistoryEntryAsync(CaptureHistory.Entry entry) => RunAsync(async () =>
-    {
-        if (historyEntry?.Path == entry.Path)
-            return;
-        ShowImage(await File.ReadAllBytesAsync(entry.Path, closing.Token));
-        historyEntry = entry;
-    });
 
     private bool SavePreferences()
     {
@@ -572,7 +577,7 @@ internal sealed partial class EditorWindow : Window
         var canEdit = !busy && document is not null;
         foreach (var button in toolButtons.Values)
             button.IsEnabled = canEdit;
-        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = OcrItem.IsEnabled =
+        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = PinImageItem.IsEnabled = OcrItem.IsEnabled =
             FitItem.IsEnabled = ActualSizeItem.IsEnabled = canEdit;
         UndoButton.IsEnabled = !busy && document?.CanUndo == true;
         RedoButton.IsEnabled = !busy && document?.CanRedo == true;

@@ -6,13 +6,15 @@ using Avalonia.VisualTree;
 
 namespace SnipIt.Desktop;
 
+internal enum HistoryImageAction { Open, Copy, Pin, Save, RecognizeText }
+
 internal sealed partial class CaptureHistoryPanel : UserControl
 {
     private bool confirmingClear;
     private readonly HashSet<string> markedPaths = new(StringComparer.Ordinal);
 
     internal event Action? HideRequested;
-    internal event Action<CaptureHistory.Entry>? OpenRequested;
+    internal event Action<CaptureHistory.Entry, HistoryImageAction>? ImageActionRequested;
 
     public CaptureHistoryPanel()
     {
@@ -26,7 +28,7 @@ internal sealed partial class CaptureHistoryPanel : UserControl
                 return;
             var row = visual.FindAncestorOfType<ListBoxItem>(includeSelf: true);
             if (row?.Content is CaptureHistory.Entry entry)
-                OpenRequested?.Invoke(entry);
+                RequestImageAction(entry, HistoryImageAction.Open);
         };
         Entries.KeyDown += (_, args) =>
         {
@@ -101,6 +103,9 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         UpdateActions();
     }
 
+    internal void RequestImageAction(CaptureHistory.Entry entry, HistoryImageAction action) =>
+        ImageActionRequested?.Invoke(entry, action);
+
     internal void DeleteCapture(CaptureHistory.Entry entry) => EditHistory(() => CaptureHistory.Delete(entry));
 
     internal void RefreshPreview(CaptureHistory.Entry entry)
@@ -129,7 +134,7 @@ internal sealed partial class CaptureHistoryPanel : UserControl
     private void OpenSelected()
     {
         if (Entries.SelectedItem is CaptureHistory.Entry entry)
-            OpenRequested?.Invoke(entry);
+            RequestImageAction(entry, HistoryImageAction.Open);
     }
 
     private void UpdateActions()

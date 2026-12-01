@@ -168,6 +168,7 @@
               <Button.Flyout>
                 <MenuFlyout>
                   <MenuItem x:Name="RegionModeItem" Header="Select area" InputGesture="Ctrl+Shift+C" />
+                  <MenuItem x:Name="PinCaptureModeItem" Header="Capture and pin" />
                   <MenuItem x:Name="DesktopModeItem" Header="Full screen" InputGesture="PrintScreen" />
                   <MenuItem x:Name="WindowModeItem" Header="Active window" InputGesture="Alt+PrintScreen" />
                   <MenuItem x:Name="GifModeItem" Header="Record GIF" InputGesture="Ctrl+Shift+G" />
@@ -204,6 +205,9 @@
               <MenuFlyout>
                 <MenuItem x:Name="PasteItem" Header="Paste image" InputGesture="Ctrl+V" />
                 <MenuItem x:Name="OcrItem" Header="Recognize text (OCR)" />
+                <MenuItem x:Name="PinImageItem" Header="Pin image" />
+                <MenuItem x:Name="PinClipboardItem" Header="Pin clipboard image" />
+                <MenuItem x:Name="ClosePinsItem" Header="Close all pinned images" IsEnabled="False" />
                 <MenuItem x:Name="HistoryItem" Header="Capture history" />
                 <MenuItem x:Name="FitItem" Header="Fit image to window" />
                 <MenuItem x:Name="ActualSizeItem" Header="Actual size (100%)" />
