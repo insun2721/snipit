@@ -1,0 +1,145 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+
+namespace SnipIt.Desktop;
+
+internal sealed partial class CaptureHistoryPanel : UserControl
+{
+    private bool confirmingClear;
+    private readonly HashSet<string> markedPaths = new(StringComparer.Ordinal);
+
+    internal event Action? HideRequested;
+    internal event Action<CaptureHistory.Entry>? OpenRequested;
+
+    public CaptureHistoryPanel()
+    {
+        InitializeComponent();
+        ClosePanelButton.Click += (_, _) => HideRequested?.Invoke();
+        Entries.Tapped += (_, args) =>
+        {
+            if (args.Source is not Visual visual || visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+                return;
+            var row = visual.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+            if (row?.Content is CaptureHistory.Entry entry)
+                OpenRequested?.Invoke(entry);
+        };
+        Entries.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Enter || args.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+                return;
+            OpenSelected();
+            args.Handled = true;
+        };
+        DeleteEntryButton.Click += (_, _) => EditHistory(() =>
+        {
+            foreach (var entry in Entries.Items.OfType<CaptureHistory.Entry>().Where(IsMarked).ToArray())
+                CaptureHistory.Delete(entry);
+        });
+        ToggleSelectionButton.Click += (_, _) =>
+        {
+            if (markedPaths.Count == Entries.ItemCount)
+                markedPaths.Clear();
+            else
+                markedPaths.UnionWith(Entries.Items.OfType<CaptureHistory.Entry>().Select(entry => entry.Path));
+
+            foreach (var tile in Entries.GetVisualDescendants().OfType<CaptureHistoryTile>())
+                tile.UpdateSelection();
+            UpdateActions();
+        };
+        ClearHistoryButton.Click += (_, _) =>
+        {
+            if (!confirmingClear)
+            {
+                confirmingClear = true;
+                ClearHistoryButton.Content = UiLanguage.Get("Confirm delete all");
+                return;
+            }
+            EditHistory(() =>
+            {
+                foreach (var entry in CaptureHistory.List())
+                    CaptureHistory.Delete(entry);
+            });
+        };
+        UpdateActions();
+    }
+
+    internal void Reload(CaptureHistory.Entry? preferred = null)
+    {
+        var path = preferred?.Path ?? (Entries.SelectedItem as CaptureHistory.Entry)?.Path;
+        try
+        {
+            var captures = CaptureHistory.List();
+            markedPaths.IntersectWith(captures.Select(entry => entry.Path));
+            SetStatus("");
+            Entries.ItemsSource = captures;
+            Entries.SelectedItem = captures.FirstOrDefault(entry => entry.Path == path) ?? captures.FirstOrDefault();
+            EmptyText.IsVisible = captures.Length == 0;
+            ClearHistoryButton.IsVisible = captures.Length > 0;
+            confirmingClear = false;
+            ClearHistoryButton.Content = UiLanguage.Get("Delete all");
+            UpdateActions();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    internal bool IsMarked(CaptureHistory.Entry entry) => markedPaths.Contains(entry.Path);
+
+    internal void MarkCapture(CaptureHistory.Entry entry, bool selected)
+    {
+        if (selected)
+            markedPaths.Add(entry.Path);
+        else
+            markedPaths.Remove(entry.Path);
+        UpdateActions();
+    }
+
+    internal void DeleteCapture(CaptureHistory.Entry entry) => EditHistory(() => CaptureHistory.Delete(entry));
+
+    internal void RefreshPreview(CaptureHistory.Entry entry)
+    {
+        foreach (var thumbnail in Entries.GetVisualDescendants().OfType<CaptureHistoryThumbnail>())
+            if (thumbnail.DataContext is CaptureHistory.Entry item && item.Path == entry.Path)
+                thumbnail.RefreshPreview();
+    }
+
+    private void OpenSelected()
+    {
+        if (Entries.SelectedItem is CaptureHistory.Entry entry)
+            OpenRequested?.Invoke(entry);
+    }
+
+    private void UpdateActions()
+    {
+        DeleteEntryButton.IsEnabled = markedPaths.Count > 0;
+        var label = UiLanguage.Get("Delete selected");
+        DeleteEntryButton.Content = markedPaths.Count > 0 ? $"{label} ({markedPaths.Count})" : label;
+        ToggleSelectionButton.IsVisible = Entries.ItemCount > 0;
+        ToggleSelectionButton.Content = UiLanguage.Get(markedPaths.Count == Entries.ItemCount && Entries.ItemCount > 0
+            ? "Deselect all" : "Select all");
+    }
+
+    private void EditHistory(Action action)
+    {
+        try
+        {
+            action();
+            Reload();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Reload();
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void SetStatus(string text)
+    {
+        StatusText.Text = text;
+        StatusText.IsVisible = text.Length > 0;
+    }
+}
