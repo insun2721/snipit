@@ -285,6 +285,7 @@ internal sealed partial class EditorWindow : Window
         await RunAsync(async () =>
         {
             var oldLogin = preferences.RunAtLogin;
+            var oldHistoryLimit = preferences.HistoryLimit;
             if (!await new SettingsWindow(preferences).ShowDialog<bool>(this))
                 return;
             if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
@@ -296,9 +297,16 @@ internal sealed partial class EditorWindow : Window
                     SetStatus(exception.Message);
                 }
             }
-            SavePreferences();
+            var saved = SavePreferences();
+            if (!saved)
+                preferences.HistoryLimit = oldHistoryLimit;
             ApplyPreferences();
             SilentCaptureChanged?.Invoke();
+            if (saved && preferences.CaptureHistory && preferences.HistoryLimit > 0)
+            {
+                try { await Task.Run(() => CaptureHistory.Trim(preferences.HistoryLimit)); }
+                finally { HistoryPanel.Reload(historyEntry); }
+            }
         });
     }
 
@@ -319,11 +327,18 @@ internal sealed partial class EditorWindow : Window
         historyEntry = entry;
     });
 
-    private void SavePreferences()
+    private bool SavePreferences()
     {
-        try { preferences.Save(); }
-        catch (IOException exception) { SetStatus(exception.Message); }
-        catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+        try
+        {
+            preferences.Save();
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetStatus(exception.Message);
+            return false;
+        }
     }
 
     private void ApplyPreferences()

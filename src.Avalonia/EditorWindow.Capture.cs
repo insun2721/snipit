@@ -127,11 +127,18 @@ internal sealed partial class EditorWindow
         if (OperatingSystem.IsWindows() && preferences.PlayCaptureSound)
             WindowsCapture.PlaySound();
         CaptureHistory.Entry? saved = null;
+        string? historyError = null;
         if (preferences.CaptureHistory)
         {
-            try { saved = CaptureHistory.Add(bytes); }
-            catch (IOException exception) { SetStatus(exception.Message); }
-            catch (UnauthorizedAccessException exception) { SetStatus(exception.Message); }
+            try
+            {
+                saved = CaptureHistory.Add(bytes);
+                CaptureHistory.Trim(preferences.HistoryLimit);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                historyError = exception.Message;
+            }
         }
         if (SilentCapture && !forceEditor)
         {
@@ -141,6 +148,8 @@ internal sealed partial class EditorWindow
             ShowCaptureToast();
             if (HistoryRail.IsVisible && IsVisible)
                 HistoryPanel.Reload(saved);
+            if (historyError is not null)
+                SetStatus(historyError);
             return;
         }
         ShowImage(bytes);
@@ -153,6 +162,8 @@ internal sealed partial class EditorWindow
             await CopyImageAsync(bytes);
             SetStatus("Capture copied to clipboard.");
         }
+        if (historyError is not null)
+            SetStatus(historyError);
     }
 
     private async Task<byte[]?> CaptureWithEditorHiddenAsync(

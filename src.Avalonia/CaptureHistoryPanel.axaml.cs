@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
 namespace SnipIt.Desktop;
@@ -17,6 +18,8 @@ internal sealed partial class CaptureHistoryPanel : UserControl
     {
         InitializeComponent();
         ClosePanelButton.Click += (_, _) => HideRequested?.Invoke();
+        ToolTip.SetTip(OpenFolderButton, UiLanguage.Get("Open history folder"));
+        OpenFolderButton.Click += async (_, _) => await OpenHistoryFolderAsync();
         Entries.Tapped += (_, args) =>
         {
             if (args.Source is not Visual visual || visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
@@ -105,6 +108,22 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         foreach (var thumbnail in Entries.GetVisualDescendants().OfType<CaptureHistoryThumbnail>())
             if (thumbnail.DataContext is CaptureHistory.Entry item && item.Path == entry.Path)
                 thumbnail.RefreshPreview();
+    }
+
+    private async Task OpenHistoryFolderAsync()
+    {
+        SetStatus("");
+        try
+        {
+            var folder = Directory.CreateDirectory(CaptureHistory.Folder);
+            if (TopLevel.GetTopLevel(this) is not { } topLevel || !await topLevel.Launcher.LaunchDirectoryInfoAsync(folder))
+                SetStatus(UiLanguage.Get("Could not open the history folder."));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            SetStatus(exception.Message);
+        }
     }
 
     private void OpenSelected()

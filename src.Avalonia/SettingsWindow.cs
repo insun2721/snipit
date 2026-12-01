@@ -1,4 +1,6 @@
+using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -22,6 +24,17 @@ internal sealed class SettingsWindow : Window
         var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
         var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
         var history = Check("Keep capture history", preferences.CaptureHistory);
+        var historyLimit = new NumericUpDown
+        {
+            Minimum = 0, Maximum = int.MaxValue, Value = preferences.HistoryLimit, Increment = 1,
+            FormatString = "0", ParsingNumberStyle = NumberStyles.Integer
+        };
+        AutomationProperties.SetName(historyLimit, UiLanguage.Get("Maximum history entries"));
+        var historyLimitRow = Setting("Maximum history entries", historyLimit);
+        var historyLimitHint = Label("0 keeps all captures. Applying a limit deletes the oldest captures above it.");
+        historyLimitHint.TextWrapping = TextWrapping.Wrap;
+        historyLimitRow.IsEnabled = historyLimitHint.IsEnabled = preferences.CaptureHistory;
+        history.IsCheckedChanged += (_, _) => historyLimitRow.IsEnabled = historyLimitHint.IsEnabled = history.IsChecked == true;
         var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
         var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
         var sound = Check("Play a capture sound (Windows)", preferences.PlayCaptureSound);
@@ -53,7 +66,8 @@ internal sealed class SettingsWindow : Window
         var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond };
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { silent, silentSave, autoCopy, history, cursor, sound, startInTray, runAtLogin,
+        foreach (var control in new Control[] { silent, silentSave, autoCopy, history, historyLimitRow, historyLimitHint,
+            cursor, sound, startInTray, runAtLogin,
             fit, updates, autoDownload, Label("Interface language (restart required)"), language,
             Label("Save folder"), folderRow, Label("Default output format"), formats,
             Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
@@ -129,6 +143,7 @@ internal sealed class SettingsWindow : Window
             preferences.SilentCapture = silent.IsChecked == true;
             preferences.SilentSaveToFolder = silentSave.IsChecked == true;
             preferences.CaptureHistory = history.IsChecked == true;
+            preferences.HistoryLimit = (int)(historyLimit.Value ?? preferences.HistoryLimit);
             preferences.IncludeCursor = cursor.IsChecked == true;
             preferences.CopyOnCapture = autoCopy.IsChecked == true;
             preferences.PlayCaptureSound = sound.IsChecked == true;

@@ -13,6 +13,7 @@ internal sealed class DesktopPreferences
     public bool SilentCapture { get; set; }
     public bool SilentSaveToFolder { get; set; }
     public bool CaptureHistory { get; set; } = true;
+    public int HistoryLimit { get; set; }
     public bool IncludeCursor { get; set; }
     public bool CopyOnCapture { get; set; } = true;
     public bool PlayCaptureSound { get; set; }
@@ -58,6 +59,7 @@ internal sealed class DesktopPreferences
                         if (defaults.CaptureKeys.ContainsKey(mode)) defaults.CaptureKeys[mode] = key;
                 saved.ToolKeys = defaults.ToolKeys;
                 saved.CaptureKeys = defaults.CaptureKeys;
+                saved.HistoryLimit = Math.Max(0, saved.HistoryLimit);
                 return saved;
             }
         }

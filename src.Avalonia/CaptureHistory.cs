@@ -7,7 +7,7 @@ internal static class CaptureHistory
         public override string ToString() => Created.ToLocalTime().ToString("G");
     }
 
-    private static string Folder => Path.Combine(DesktopPreferences.Storage, "History");
+    internal static string Folder => Path.Combine(DesktopPreferences.Storage, "History");
 
     internal static Entry[] List() => Directory.Exists(Folder)
         ? Directory.EnumerateFiles(Folder, "*.png").Select(path => new Entry(path, File.GetCreationTimeUtc(path)))
@@ -21,6 +21,15 @@ internal static class CaptureHistory
         var entry = new Entry(Path.Combine(Folder, $"{now:yyyyMMddHHmmss}-{Guid.NewGuid():N}.png"), now);
         Write(entry, png);
         return entry;
+    }
+
+    internal static void Trim(int limit)
+    {
+        if (limit <= 0)
+            return;
+
+        foreach (var entry in List().Skip(limit).Reverse())
+            Delete(entry);
     }
 
     internal static void Replace(Entry entry, byte[] png)
