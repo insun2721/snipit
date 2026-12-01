@@ -109,6 +109,55 @@ internal static class WindowsCapture
         return new PixelRect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
+    internal static void MoveCursor(PixelPoint point) => SetCursorPos(point.X, point.Y);
+
+    // Visible, titled top-level windows in z-order (top first) with their frames without the shadow, for the overlay's
+    // window detection. Windows that are cloaked, minimized, click-through or the desktop itself are left out.
+    internal static IReadOnlyList<DetectedWindow> EnumerateWindows()
+    {
+        var previous = SetThreadDpiAwarenessContext(new nint(-4));
+        var found = new List<DetectedWindow>();
+        var className = new System.Text.StringBuilder(64);
+        try
+        {
+            EnumWindows((hwnd, _) =>
+            {
+                if (!IsWindowVisible(hwnd) || IsIconic(hwnd) ||
+                    (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0))
+                    return true;
+                const int extendedStyle = -20;
+                const int transparent = 0x20;
+                const int layered = 0x80000;
+                var style = GetWindowLong(hwnd, extendedStyle);
+                if ((style & (transparent | layered)) == (transparent | layered))
+                    return true;
+                var length = GetWindowTextLength(hwnd);
+                if (length <= 0)
+                    return true;
+                className.Clear();
+                GetClassName(hwnd, className, className.Capacity);
+                if (className.ToString() is "Progman" or "WorkerW")
+                    return true;
+                if (DwmGetWindowAttribute(hwnd, 9, out NativeRect rect, Marshal.SizeOf<NativeRect>()) != 0 && !GetWindowRect(hwnd, out rect))
+                    return true;
+                if (rect.Right <= rect.Left || rect.Bottom <= rect.Top)
+                    return true;
+                var title = new System.Text.StringBuilder(length + 1);
+                GetWindowText(hwnd, title, title.Capacity);
+                GetWindowThreadProcessId(hwnd, out var process);
+                found.Add(new DetectedWindow(hwnd, new PixelRect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top),
+                    title.ToString(), (int)process));
+                return true;
+            }, 0);
+        }
+        finally
+        {
+            if (previous != 0)
+                SetThreadDpiAwarenessContext(previous);
+        }
+        return found;
+    }
+
     internal static void MoveOverlay(nint hwnd, PixelRect bounds)
     {
         if (!SetWindowPos(hwnd, new nint(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010))
@@ -212,6 +261,23 @@ internal static class WindowsCapture
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowDisplayAffinity(nint hwnd, uint affinity);
+
+    private delegate bool EnumWindowsProc(nint hwnd, nint parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, nint parameter);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(nint hwnd, int index);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint hwnd, System.Text.StringBuilder text, int capacity);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint hwnd, System.Text.StringBuilder text, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint process);
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out NativePoint point);

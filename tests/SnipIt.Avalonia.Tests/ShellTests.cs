@@ -260,8 +260,8 @@ internal static class ShellTests
             "Top bar: the capture button's tooltip names the mode it will use");
 
         var share = ((MenuFlyout)window.ShareButton.Flyout!).Items.OfType<MenuItem>().Select(item => item.Header as string).ToArray();
-        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Pin to screen", "Paste image", "Open image"]),
-            "Top bar: the share menu offers save as, open folder, OCR, pin, paste and open");
+        Check.That(share.SequenceEqual(["Save as…", "Open save folder", "Recognize text (OCR)", "Pin to screen", "Paste image", "Open image", "Keyboard shortcuts (?)"]),
+            "Top bar: the share menu offers save as, open folder, OCR, pin, paste, open and the shortcut list");
         var all = window.GetVisualDescendants().OfType<Control>().ToArray();
         Check.That(!all.Any(control => AutomationProperties.GetName(control) == "More actions") &&
             !all.OfType<MenuItem>().Any(item => item.Header as string is "Capture history" or "Fit image to window" or "Settings"),
@@ -880,36 +880,24 @@ internal static class ShellTests
         }
     }
 
-    private static T Find<T>(Control root, Func<T, bool> match) where T : Control =>
-        root.GetLogicalDescendants().OfType<T>().Single(match);
-
+    // Settings are stored the moment they change, so "Check for updates" no longer has changes to take along; it only closes
+    // the window and asks for the update dialog. Details of storing live in SettingsTests.
     private static void SettingsUpdateButton()
     {
         var preferences = new DesktopPreferences { CaptureHistory = true, AutoCopyEdits = true };
-        var window = new SettingsWindow(preferences);
-        Find<CheckBox>(window, box => box.Content as string == "Keep capture history").IsChecked = false;
-        Find<CheckBox>(window, box => box.Content as string == "Update the clipboard after each edit").IsChecked = false;
-        var check = Find<Button>(window, button => button.Content as string == "Check for updates");
-        Check.That(check.IsVisible == OperatingSystem.IsWindows(), "Settings: the update check is offered on Windows only");
-        if (OperatingSystem.IsWindows())
-        {
-            check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check.That(window.CheckUpdatesRequested && !preferences.CaptureHistory && !preferences.AutoCopyEdits,
-                "Settings: Check for updates applies the changes made so far, then asks for the update dialog");
-        }
+        var window = new SettingsWindow(preferences, null, new ShellPlatform(true, false)) { Saver = _ => { } };
+        window.Row("captureHistory").Editor!.SetValue(ToggleButton.IsCheckedProperty, false);
+        window.Row("autoCopyEdits").Editor!.SetValue(ToggleButton.IsCheckedProperty, false);
+        Check.That(!preferences.CaptureHistory && !preferences.AutoCopyEdits, "Settings: toggles are stored the moment they change, no Apply needed");
+        window.SelectSection(SettingsSection.Updates);
+        Check.That(window.ShownRows.Any(row => row.Id == "checkNow"), "Settings: the update check is offered on Windows");
+        window.CheckNowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check.That(window.CheckUpdatesRequested && !preferences.CaptureHistory, "Settings: Check for updates asks for the update dialog and keeps the changes");
         window.Close();
 
-        preferences = new DesktopPreferences();
-        window = new SettingsWindow(preferences);
-        Find<CheckBox>(window, box => box.Content as string == "Keep capture history").IsChecked = false;
-        var key = Find<TextBox>(window, box => box.Text == "R");
-        key.Text = "F";
-        if (OperatingSystem.IsWindows())
-        {
-            Find<Button>(window, button => button.Content as string == "Check for updates").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check.That(!window.CheckUpdatesRequested && preferences.CaptureHistory && window.StatusMessage!.StartsWith("F is reserved"),
-                "Settings: an invalid change stops Check for updates, shows the error and stores nothing");
-        }
+        window = new SettingsWindow(new DesktopPreferences(), null, new ShellPlatform(false, true)) { Saver = _ => { } };
+        Check.That(!window.VisibleSections.Contains(SettingsSection.Updates) && !window.Rows.Any(row => row.Id == "checkNow" && row.AvailableOn(new ShellPlatform(false, true))),
+            "Settings: the update check is not offered on macOS");
         window.Close();
     }
 
@@ -969,10 +957,10 @@ internal static class ShellTests
 
     private static void SettingsAdditions()
     {
-        var window = new SettingsWindow(new DesktopPreferences { AutoCopyEdits = false });
-        Check.That(window.AutoCopyBox.IsChecked == false, "Settings: the clipboard-after-edit box shows the stored value");
+        var window = new SettingsWindow(new DesktopPreferences { AutoCopyEdits = false }) { Saver = _ => { } };
+        Check.That(window.AutoCopyBox.IsChecked == false, "Settings: the clipboard-after-edit switch shows the stored value");
         window.Close();
-        window = new SettingsWindow(new DesktopPreferences());
+        window = new SettingsWindow(new DesktopPreferences()) { Saver = _ => { } };
         Check.That(window.AutoCopyBox.IsChecked == true && !window.CheckUpdatesRequested, "Settings: auto copy is on by default");
         window.Close();
     }

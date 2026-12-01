@@ -1,248 +1,382 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform.Storage;
 
 namespace SnipIt.Desktop;
 
-internal sealed class SettingsWindow : Window
+// Sections on the left, a search box on top, and every change stored the moment it is made. A value that fails its check is
+// not stored: the row says why and the previous value stays in use.
+internal sealed partial class SettingsWindow : Window
 {
-    internal ComboBox ThemePicker { get; }
-    internal CheckBox AutoCopyBox { get; }
-    internal ComboBox AfterCaptureBox { get; }
-    internal TextBox FileNameBox { get; }
-    internal TextBlock FileNameNote { get; }
-    internal bool CheckUpdatesRequested { get; private set; }
-    private Func<string?> getStatus = () => null;
-    internal string? StatusMessage => getStatus();
+    private static readonly string[] SectionNames = ["General", "Capture", "Edit", "Shortcuts", "Save", "History", "Updates", "About"];
+    private static SettingsSection sessionSection = SettingsSection.General;
+    private static Size? sessionSize;
 
-    internal SettingsWindow(DesktopPreferences preferences)
+    private readonly DesktopPreferences preferences;
+    private readonly SettingsHost host;
+    private readonly ShellPlatform platform;
+    private readonly List<SettingsRow> rows = [];
+    private readonly StackPanel content = new();
+    private readonly ListBox sectionList;
+    private readonly TextBlock noResults;
+    private readonly Border banner;
+    private readonly TextBlock bannerText;
+    private readonly Border cleanupBox;
+    private readonly TextBlock cleanupText;
+    private readonly Border cleanupHint;
+    private readonly List<ShortcutRecorder> recorders = [];
+    private bool cleanupPending;
+    private bool cleanupDetailShown;
+    private bool opened;
+    private Action? flushFolder;
+    private readonly List<SettingsSection> sections = [];
+    private int loading;
+    private bool navigating;
+    private int recordingRows;
+
+    internal TextBox SearchBox { get; }
+    internal bool CheckUpdatesRequested { get; private set; }
+    internal IReadOnlyList<SettingsRow> Rows => rows;
+    internal IReadOnlyList<SettingsSection> VisibleSections => sections;
+    internal SettingsSection SelectedSection { get; private set; }
+    internal Border Banner => banner;
+    internal string BannerMessage => bannerText.Text ?? "";
+    internal TextBlock NoResultsText => noResults;
+    internal ListBox SectionList => sectionList;
+
+    // Tests replace these to fail a write or to open no folder.
+    internal Action<DesktopPreferences> Saver { get; set; } = settings => settings.Save();
+    internal Func<string, Task<bool>>? FolderOpener { get; set; }
+
+    internal static void ResetSession()
     {
+        sessionSection = SettingsSection.General;
+        sessionSize = null;
+    }
+
+    internal static Size? RememberedSize => sessionSize;
+
+    internal SettingsWindow(DesktopPreferences preferences, SettingsHost? host = null, ShellPlatform? platform = null)
+    {
+        this.preferences = preferences;
+        this.host = host ?? new SettingsHost();
+        this.platform = platform ?? ShellPlatform.Current;
         Title = UiLanguage.Get("SnipIt settings");
         Classes.Add("themed");
-        Width = 500;
-        Height = 570;
+        FontSize = 13;
+        MinWidth = 640;
+        MinHeight = 440;
+        Width = sessionSize?.Width ?? 800;
+        Height = sessionSize?.Height ?? 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var options = new StackPanel { Spacing = 8 };
-        var afterCapture = new ComboBox
+
+        BuildRows();
+        foreach (var section in Enum.GetValues<SettingsSection>())
+            if (rows.Any(row => row.Section == section && row.AvailableOn(this.platform)))
+                sections.Add(section);
+        SelectedSection = sections.Contains(sessionSection) ? sessionSection : sections[0];
+
+        SearchBox = new TextBox { PlaceholderText = UiLanguage.Get("Search settings"), Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(SearchBox, UiLanguage.Get("Search settings"));
+        var header = new Border { Classes = { "settingsHeader" }, Child = SearchBox };
+
+        sectionList = new ListBox { Classes = { "settingsNav" }, ItemsSource = sections.Select(section =>
         {
-            ItemsSource = new[] { "Show a quick card", "Open the editor", "Copy only" }.Select(UiLanguage.Get).ToArray(),
-            SelectedIndex = Enum.IsDefined(preferences.AfterCapture) ? (int)preferences.AfterCapture : 0
-        };
-        AfterCaptureBox = afterCapture;
-        Named(afterCapture, "After capture");
-        var history = Check("Keep capture history", preferences.CaptureHistory);
-        var cursor = Check("Include the pointer (Windows)", preferences.IncludeCursor);
-        var autoCopy = Check("Copy every new capture", preferences.CopyOnCapture);
-        var editCopy = Check("Update the clipboard after each edit", preferences.AutoCopyEdits);
-        AutoCopyBox = editCopy;
-        var sound = Check("Play a capture sound (Windows)", preferences.PlayCaptureSound);
-        var startInTray = Check("Start in tray", preferences.StartInTray);
-        var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
-        var fit = Check("Fit new images to the window", preferences.FitToWindow);
-        var updates = Check("Check for Avalonia updates (Windows)", preferences.CheckUpdates);
-        var autoDownload = Check("Download updates automatically (Windows)", preferences.AutoDownloadUpdates);
-        var language = Named(new ComboBox { ItemsSource = new[] { "English", "한국어" },
-            SelectedIndex = preferences.KoreanInterface ? 1 : 0 }, "Interface language (restart required)");
-        var theme = Named(new ComboBox
-        {
-            ItemsSource = AppTheme.Choices.Select(choice => UiLanguage.Get(choice == AppTheme.Auto ? "System default" : choice)).ToArray(),
-            SelectedIndex = AppTheme.IndexOf(preferences.Theme)
-        }, "Theme");
-        ThemePicker = theme;
-        theme.SelectionChanged += (_, _) => AppTheme.Apply(AppTheme.Choices[Math.Max(0, theme.SelectedIndex)]);
-        var directory = Named(new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" }, "Save folder");
-        var browse = new Button { Content = "Browse…" };
-        browse.Click += async (_, _) =>
-        {
-            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to save captures" });
-            if (folders.Count > 0)
-            {
-                using var folder = folders[0];
-                directory.Text = folder.TryGetLocalPath() ?? directory.Text;
-            }
-        };
-        var folderRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
-            Children = { directory, browse } };
-        Grid.SetColumn(browse, 1);
-        var formats = Named(new ComboBox { ItemsSource = new[] { "png", "jpg", "bmp", "gif" }, SelectedItem = preferences.SaveFormat },
-            "Default output format");
-        var template = Named(new TextBox { Text = preferences.FileNameTemplate, PlaceholderText = FileNameTemplate.Default }, "File name pattern");
-        var templateNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "hint" } };
-        FileNameBox = template;
-        FileNameNote = templateNote;
-        void RefreshTemplateNote()
-        {
-            var valid = FileNameTemplate.IsValid(template.Text);
-            templateNote.Classes.Set("errorText", !valid);
-            templateNote.Text = valid
-                ? string.Format(UiLanguage.Get("Example: {0}"),
-                    $"{FileNameTemplate.Render(template.Text, DateTime.Now)}.{formats.SelectedItem as string ?? "png"}")
-                : UiLanguage.Get("This pattern cannot be used in file names. The default pattern is used instead.");
-        }
-        template.PropertyChanged += (_, e) =>
+            var item = new ListBoxItem { Content = UiLanguage.Get(SectionNames[(int)section]), Tag = section };
+            AutomationProperties.SetName(item, UiLanguage.Get(SectionNames[(int)section]));
+            return item;
+        }).ToArray() };
+        var navPanel = new Border { Classes = { "settingsNavPanel" }, Child = sectionList };
+
+        noResults = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "hint" }, FontSize = 13, IsVisible = false,
+            Margin = new Thickness(0, 12) };
+        cleanupText = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        cleanupBox = new Border { Classes = { "noticeBox" }, Child = cleanupText, Margin = new Thickness(0, 0, 0, 12) };
+        var hintText = new TextBlock { Text = UiLanguage.Get("Some editor shortcut keys from an earlier setting overlapped and were changed."),
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var showDetails = new Button { Content = UiLanguage.Get("Show details"), Classes = { "quick" } };
+        showDetails.Click += (_, _) => SelectSection(SettingsSection.Shortcuts);
+        Grid.SetColumn(showDetails, 1);
+        cleanupHint = new Border { Classes = { "noticeBox" }, Margin = new Thickness(0, 0, 0, 12),
+            Child = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { hintText, showDetails } } };
+        content.Margin = new Thickness(28, 20, 28, 24);
+        content.MaxWidth = 760;
+        content.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
+        bannerText = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var retry = new Button { Content = UiLanguage.Get("Try again"), Classes = { "quick" } };
+        retry.Click += (_, _) => Persist();
+        var bannerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { bannerText, retry } };
+        Grid.SetColumn(retry, 1);
+        banner = new Border { Classes = { "settingsBanner" }, IsVisible = false, Child = bannerGrid };
+
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { navPanel, scroll } };
+        Grid.SetColumn(scroll, 1);
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), Children = { banner, header, body } };
+        Grid.SetRow(header, 1);
+        Grid.SetRow(body, 2);
+        Content = layout;
+
+        SearchBox.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty)
-                RefreshTemplateNote();
+                ShowContent();
         };
-        formats.SelectionChanged += (_, _) => RefreshTemplateNote();
-        RefreshTemplateNote();
-        var shade = Named(new NumericUpDown { Minimum = 0, Maximum = 100, Value = Math.Clamp(preferences.OverlayShade, 0, 100) },
-            "Selection shade (%) · Windows");
-        var loupe = Named(new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
-            "Bottom right", "Bottom", "Bottom left", "Left" }, SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8) },
-            "Magnifier position · Windows");
-        var fps = Named(new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond },
-            "GIF frames per second · Windows");
-        var duration = Named(new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180) },
-            "GIF time limit (seconds) · Windows");
-        var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
-        foreach (var control in new Control[] { Label("After capture"), afterCapture, autoCopy,
-            Label("Save folder"), folderRow, Label("Default output format"), formats,
-            Label("File name pattern ({date format} parts)"), template, templateNote,
-            editCopy, history, cursor, sound, startInTray, runAtLogin,
-            fit, updates, autoDownload, Label("Interface language (restart required)"), language, Label("Theme"), theme,
-            Label("Selection shade (%) · Windows"), shade, Label("Magnifier position · Windows"), loupe,
-            Label("GIF frames per second · Windows"), fps, Label("GIF time limit (seconds) · Windows"), duration, skip })
-            options.Children.Add(control);
-
-        var captureKeys = new Dictionary<CaptureMode, TextBox>();
-        if (OperatingSystem.IsWindows())
+        sectionList.SelectionChanged += (_, _) =>
         {
-            options.Children.Add(Label("Global capture shortcuts", heading: true));
-            foreach (var (mode, binding) in preferences.CaptureKeys)
+            if (!navigating && sectionList.SelectedItem is ListBoxItem { Tag: SettingsSection section })
+                SelectSection(section);
+        };
+        Closed += (_, _) =>
+        {
+            sessionSection = SelectedSection;
+            if (ClientSize.Width > 0 && ClientSize.Height > 0)
+                sessionSize = ClientSize;
+            if (recordingRows > 0)
             {
-                var input = Named(new TextBox { Text = binding }, mode.ToString());
-                options.Children.Add(Setting(mode.ToString(), input));
-                captureKeys.Add(mode, input);
+                recordingRows = 0;
+                this.host.RecordingShortcut(false);
             }
+        };
+        Closing += (_, _) =>
+        {
+            CancelRecording();
+            CommitPending();
+        };
+        Deactivated += (_, _) => CancelRecording();
+        Opened += (_, _) =>
+        {
+            opened = true;
+            AcknowledgeCleanup();
+            RefreshShortcutWarnings();
+        };
+
+        PrepareCleanupNotice();
+        ShowContent();
+        RefreshShortcutWarnings();
+    }
+
+    internal SettingsRow Row(string id) => rows.First(row => row.Id == id);
+
+    internal IEnumerable<SettingsRow> ShownRows => content.Children.OfType<Border>()
+        .Select(border => rows.FirstOrDefault(row => row.View == border)).OfType<SettingsRow>();
+
+    // The notice with the details, while it is on screen; and whether one is still waiting to be seen.
+    internal string? CleanupNotice => content.Children.Contains(cleanupBox) ? cleanupText.Text : null;
+    internal bool CleanupPending => cleanupPending;
+    internal bool CleanupHintShown => content.Children.Contains(cleanupHint);
+
+    // Stores what is still being typed (the save folder waits a moment after the last key).
+    internal void CommitPending() => flushFolder?.Invoke();
+
+    // A recording that is under way ends without a result, e.g. when the window loses the focus to another one.
+    internal void CancelRecording()
+    {
+        foreach (var recorder in recorders.ToArray())
+            recorder.Cancel();
+    }
+
+    internal void SelectSection(SettingsSection section)
+    {
+        if (!sections.Contains(section))
+            return;
+        SelectedSection = section;
+        sessionSection = section;
+        if (!string.IsNullOrEmpty(SearchBox.Text))
+            SearchBox.Text = "";
+        else
+            ShowContent();
+    }
+
+    internal void Search(string text) => SearchBox.Text = text;
+
+    // Shows the rows of the selected section, or the rows that match the search across all sections.
+    private void ShowContent()
+    {
+        var query = SearchBox.Text?.Trim() ?? "";
+        navigating = true;
+        sectionList.SelectedIndex = query.Length > 0 ? -1 : sections.IndexOf(SelectedSection);
+        navigating = false;
+
+        content.Children.Clear();
+        noResults.IsVisible = false;
+        cleanupDetailShown = false;
+        var available = rows.Where(row => row.AvailableOn(platform));
+        if (query.Length == 0)
+        {
+            content.Children.Add(Heading(UiLanguage.Get(SectionNames[(int)SelectedSection])));
+            if (cleanupPending)
+            {
+                // The details belong to the shortcuts; elsewhere a short note points to them and nothing is cleared.
+                content.Children.Add(SelectedSection == SettingsSection.Shortcuts ? cleanupBox : cleanupHint);
+                cleanupDetailShown = SelectedSection == SettingsSection.Shortcuts;
+            }
+            string? group = null;
+            foreach (var row in available.Where(row => row.Section == SelectedSection))
+            {
+                if (row.Group is not null && row.Group != group)
+                    content.Children.Add(SubHeading(UiLanguage.Get(row.Group)));
+                group = row.Group;
+                content.Children.Add(row.View);
+            }
+            AcknowledgeCleanup();
+            return;
         }
 
-        options.Children.Add(Label("Editor shortcuts · use a letter or leave blank", heading: true));
-        var toolKeys = new Dictionary<EditorTool, TextBox>();
-        foreach (var (tool, key) in preferences.ToolKeys)
+        var matches = available.Where(row => row.Matches(query)).ToList();
+        if (matches.Count == 0)
         {
-            var name = tool == EditorTool.None ? "Select" : tool.ToString();
-            var input = Named(new TextBox { Text = key == Key.None ? "" : key.ToString(), MaxLength = 1 }, name);
-            options.Children.Add(Setting(name, input));
-            toolKeys.Add(tool, input);
+            noResults.Text = string.Format(UiLanguage.Get("No settings match “{0}”."), query);
+            noResults.IsVisible = true;
+            content.Children.Add(noResults);
+            return;
         }
-
-        var save = new Button { Content = "Apply", IsDefault = true };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var checkNow = new Button { Content = "Check for updates", IsVisible = OperatingSystem.IsWindows() };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel, checkNow } };
-        var scroll = new ScrollViewer { Content = options, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        var layout = new Grid { Margin = new Thickness(16), RowSpacing = 10,
-            RowDefinitions = new RowDefinitions("*,Auto,Auto"), Children = { scroll, status, actions } };
-        Grid.SetRow(status, 1);
-        Grid.SetRow(actions, 2);
-        Content = layout;
-        UiLanguage.Apply(this);
-        cancel.Click += (_, _) => Close(false);
-        // Validates and stores every value; Apply and "Check for updates" both go through it, so neither drops changes.
-        bool TryApply()
+        if (cleanupPending)
         {
-            var seen = new HashSet<Key>();
-            var keys = new Dictionary<EditorTool, Key>();
-            foreach (var (tool, box) in toolKeys)
-            {
-                var letter = box.Text?.Trim().ToUpperInvariant();
-                if (string.IsNullOrEmpty(letter))
-                    keys.Add(tool, Key.None);
-                else if (letter == "F")
-                {
-                    status.Text = UiLanguage.Get("F is reserved for showing or hiding recent captures.");
-                    return false;
-                }
-                else if (letter.Length != 1 || letter[0] is < 'A' or > 'Z' ||
-                    !Enum.TryParse<Key>(letter, out var key) || !seen.Add(key))
-                {
-                    status.Text = "Assign a different letter to each editor shortcut.";
-                    return false;
-                }
-                else
-                    keys.Add(tool, key);
-            }
+            cleanupDetailShown = matches.Any(row => row.Section == SettingsSection.Shortcuts);
+            content.Children.Add(cleanupDetailShown ? cleanupBox : cleanupHint);
+        }
+        foreach (var section in matches.Select(row => row.Section).Distinct())
+        {
+            content.Children.Add(SubHeading(UiLanguage.Get(SectionNames[(int)section])));
+            foreach (var row in matches.Where(row => row.Section == section))
+                content.Children.Add(row.View);
+        }
+        AcknowledgeCleanup();
+    }
 
-            var captures = new Dictionary<CaptureMode, string>(preferences.CaptureKeys);
-            var captureGestures = new HashSet<KeyGesture>();
-            foreach (var (mode, box) in captureKeys)
-            {
-                var binding = box.Text?.Trim() ?? "";
-                if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
-                    !captureGestures.Add(gesture!)))
-                {
-                    status.Text = "Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.";
-                    return false;
-                }
-                captures[mode] = binding;
-            }
+    private static TextBlock Heading(string text) => new() { Text = text, FontSize = 20, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
 
-            preferences.AfterCapture = (AfterCaptureAction)Math.Max(0, afterCapture.SelectedIndex);
-            preferences.SilentCapture = preferences.AfterCapture != AfterCaptureAction.OpenEditor;
-            preferences.CaptureHistory = history.IsChecked == true;
-            preferences.IncludeCursor = cursor.IsChecked == true;
-            preferences.CopyOnCapture = autoCopy.IsChecked == true;
-            preferences.AutoCopyEdits = editCopy.IsChecked == true;
-            preferences.PlayCaptureSound = sound.IsChecked == true;
-            preferences.StartInTray = startInTray.IsChecked == true;
-            preferences.RunAtLogin = runAtLogin.IsChecked == true;
-            preferences.FitToWindow = fit.IsChecked == true;
-            preferences.CheckUpdates = updates.IsChecked == true;
-            preferences.AutoDownloadUpdates = autoDownload.IsChecked == true;
-            preferences.KoreanInterface = language.SelectedIndex == 1;
-            preferences.Theme = AppTheme.Choices[Math.Max(0, theme.SelectedIndex)];
-            preferences.SaveDirectory = directory.Text?.Trim() ?? "";
-            preferences.SaveFormat = formats.SelectedItem as string ?? "png";
-            preferences.FileNameTemplate = FileNameTemplate.Normalize(template.Text);
-            template.Text = preferences.FileNameTemplate;
-            preferences.OverlayShade = (int)(shade.Value ?? 24);
-            preferences.MagnifierPosition = loupe.SelectedIndex;
-            preferences.GifFramesPerSecond = fps.SelectedItem is int selected ? selected : 30;
-            preferences.GifMaxSeconds = (int)(duration.Value ?? 60);
-            preferences.SkipDuplicateGifFrames = skip.IsChecked == true;
-            preferences.ToolKeys = keys;
-            preferences.CaptureKeys = captures;
-            status.Text = "";
+    private static TextBlock SubHeading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold, Classes = { "muted" },
+        Margin = new Thickness(0, 14, 0, 2) };
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled)
+            return;
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            if (!string.IsNullOrEmpty(SearchBox.Text))
+                SearchBox.Text = "";
+            else
+                Close();
+        }
+        else if (e.Key == Key.F && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            e.Handled = true;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }
+    }
+
+    // Writes the file. A failure goes to the log and to the banner on top, with a way to try again; the changes stay in effect
+    // until SnipIt closes.
+    private bool Persist()
+    {
+        try
+        {
+            Saver(preferences);
+            banner.IsVisible = false;
             return true;
         }
-
-        save.Click += (_, _) =>
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            if (TryApply())
-                Close(true);
-        };
-        checkNow.Click += (_, _) =>
-        {
-            if (!TryApply())
-                return;
-            CheckUpdatesRequested = true;
-            Close(true);
-        };
-        getStatus = () => status.Text;
+            ErrorLog.Write("settings save", exception);
+            bannerText.Text = UiLanguage.Get("Could not save the settings. Your changes stay active until SnipIt closes.");
+            banner.IsVisible = true;
+            return false;
+        }
     }
 
-    private static TextBlock Label(string text, bool heading = false) =>
-        new() { Text = text, FontWeight = heading ? FontWeight.SemiBold : FontWeight.Normal,
-            Margin = heading ? new Thickness(0, 12, 0, 0) : default };
-
-    // Screen readers read the label next to a field only when the field itself carries it.
-    private static T Named<T>(T control, string name) where T : Control
+    // Applies one valid change: the preferences first, then whatever the editor must redo, then the file.
+    private void Commit(SettingsRow row, SettingsChange change, Action apply, string? notice = null)
     {
-        Avalonia.Automation.AutomationProperties.SetName(control, name);
-        return control;
+        if (loading > 0)
+            return;
+        var before = preferences.Snapshot();
+        apply();
+        var problem = host.Apply(change);
+        if (problem is not null)
+        {
+            // Whatever the editor did or did not undo, the settings go back to what they were.
+            preferences.Restore(before);
+            row.Sync?.Invoke();
+            row.Show(problem, SettingsMessageKind.Error);
+        }
+        else if (notice is not null)
+            row.Show(UiLanguage.Get(notice), SettingsMessageKind.Info);
+        else
+            row.Clear();
+        Persist();
     }
 
-    private static CheckBox Check(string label, bool enabled) => new() { Content = label, IsChecked = enabled };
-
-    private static Grid Setting(string label, Control editor)
+    private void Silently(Action action)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,180"), Children = { Label(label), editor } };
-        Grid.SetColumn(editor, 1);
-        return row;
+        loading++;
+        try { action(); }
+        finally { loading--; }
+    }
+
+    private void PrepareCleanupNotice()
+    {
+        if (preferences.ToolKeyCleanups.Count == 0)
+            return;
+        string KeyText(Key key) => key == Key.None ? UiLanguage.Get("none") : key.ToString();
+        var changes = preferences.ToolKeyCleanups.Select(entry =>
+            $"{UiLanguage.Get(ToolLabels.Label(entry.Tool))} {KeyText(entry.From)} → {KeyText(entry.To)}");
+        cleanupText.Text = string.Format(UiLanguage.Get("Overlapping keys from an earlier setting were cleaned up: {0}"), string.Join(", ", changes));
+        cleanupPending = true;
+    }
+
+    // The list is cleared (and the file rewritten) only once the details have really been on screen in an open window, so
+    // closing the window on another section, or never opening the shortcuts, does not lose the notice.
+    private void AcknowledgeCleanup()
+    {
+        if (!cleanupPending || !cleanupDetailShown || !opened)
+            return;
+        cleanupPending = false;
+        preferences.ToolKeyCleanups = [];
+        Persist();
+    }
+
+    // The global shortcuts another app already holds get a warning on their row; the setting itself stays stored.
+    internal void RefreshShortcutWarnings()
+    {
+        if (!platform.Windows)
+            return;
+        var unavailable = host.UnavailableShortcuts();
+        foreach (var mode in ShortcutCatalog.CaptureOrder)
+        {
+            var row = Row("capture." + mode);
+            if (row.MessageKind is not (SettingsMessageKind.None or SettingsMessageKind.Warning))
+                continue;
+            var binding = preferences.CaptureKeys.GetValueOrDefault(mode, "");
+            if (binding.Length > 0 && unavailable.Contains(binding))
+                row.Show(UiLanguage.Get("Another app already uses this shortcut, so it does not work yet. Choose a different one."), SettingsMessageKind.Warning);
+            else if (RuleWarning(binding) is { } warning)
+                row.Show(warning, SettingsMessageKind.Warning);
+            else if (row.MessageKind == SettingsMessageKind.Warning)
+                row.Clear();
+        }
+    }
+
+    // A stored shortcut that a new one would not be allowed to be (it may have been chosen on purpose): it keeps working and
+    // the row only points out the problem.
+    private string? RuleWarning(string binding)
+    {
+        if (binding.Length == 0 || !WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _))
+            return null;
+        return WindowsCaptureShortcuts.Check(gesture!, platform) switch
+        {
+            WindowsCaptureShortcuts.Problem.NeedsModifier => UiLanguage.Get("This shortcut works without Ctrl, Alt or Win, so it can get in the way in other apps. Consider adding one."),
+            WindowsCaptureShortcuts.Problem.EditorKey => UiLanguage.Get("This shortcut takes over a key the editor uses (copy, paste, save, undo…). Consider choosing another one."),
+            _ => null
+        };
     }
 }

@@ -69,6 +69,13 @@ internal sealed partial class EditorWindow : Window
         SaveAsItem.InputGesture = new KeyGesture(Key.S, command | KeyModifiers.Shift);
         ToolTip.SetTip(SaveButton, $"{UiLanguage.Get("Save")} ({(platform.MacOS ? "⌘S" : "Ctrl+S")})");
         OpenImageItem.InputGesture = new KeyGesture(Key.O, command);
+        if (ShareButton.Flyout is MenuFlyout shareMenu)
+        {
+            var shortcutsItem = new MenuItem { Header = "Keyboard shortcuts (?)" };
+            shortcutsItem.Click += async (_, _) => await ShowShortcutSheet();
+            shareMenu.Items.Add(new Separator());
+            shareMenu.Items.Add(shortcutsItem);
+        }
         CopyButton.Click += async (_, _) => await RunAsync(CopyAsync);
         SaveButton.Click += async (_, _) => await RunAsync(SaveInstantAsync);
         SaveAsItem.Click += async (_, _) => await RunAsync(SaveAsDialogAsync);
@@ -136,6 +143,7 @@ internal sealed partial class EditorWindow : Window
         {
             closing.Cancel();
             CloseAfterCaptureWindows();
+            DragExport.CleanupAtExit(DateTime.Now);
             autoCopy.Dispose();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
@@ -168,6 +176,11 @@ internal sealed partial class EditorWindow : Window
         {
             SetFilmstripExpanded(!Strip.IsExpanded);
             e.Handled = true;
+        }
+        else if (!busy && ShortcutCatalog.IsHelpKey(e.Key, e.KeySymbol, e.KeyModifiers))
+        {
+            e.Handled = true;
+            await ShowShortcutSheet();
         }
         else if (!busy && e.KeyModifiers == KeyModifiers.None && e.Key is Key.Delete or Key.Back or Key.Escape &&
             !Strip.IsKeyboardFocusWithin && Surface.HandleKey(e.Key))
@@ -284,31 +297,86 @@ internal sealed partial class EditorWindow : Window
         ShowEditor();
         await RunAsync(async () =>
         {
-            var oldLogin = preferences.RunAtLogin;
-            var dialog = new SettingsWindow(preferences);
-            var saved = await dialog.ShowDialog<bool>(this);
-            AppTheme.Apply(preferences.Theme);
-            if (saved)
+            var host = new SettingsHost
             {
-                if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
-                {
-                    try { WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin); }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                    {
-                        preferences.RunAtLogin = oldLogin;
-                        ErrorLog.Write("sign-in setting", exception);
-                        ShowError("Could not change the Windows sign-in setting.");
-                    }
-                }
-                if (preferences.AfterCapture != AfterCaptureAction.OpenEditor)
-                    silentChoice = preferences.AfterCapture;
-                SavePreferences();
-                ApplyPreferences();
-                SilentCaptureChanged?.Invoke();
-            }
+                Apply = ApplySettingsChange,
+                UnavailableShortcuts = () => OperatingSystem.IsWindows() && windowsShortcuts is { } shortcuts ? shortcuts.Unavailable : [],
+                RecordingShortcut = SetShortcutRecording,
+                ShowShortcutList = owner => _ = ShowShortcutSheet(owner)
+            };
+            var dialog = new SettingsWindow(preferences, host, platform);
+            await dialog.ShowDialog(this);
             if (dialog.CheckUpdatesRequested)
                 await ShowUpdatesAsync();
         });
+    }
+
+    // The settings window stores each change itself; this redoes what the editor derives from it.
+    private string? ApplySettingsChange(SettingsChange change)
+    {
+        switch (change)
+        {
+            case SettingsChange.RunAtLogin when OperatingSystem.IsWindows():
+                try { WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    preferences.RunAtLogin = !preferences.RunAtLogin;
+                    ErrorLog.Write("sign-in setting", exception);
+                    return UiLanguage.Get("Could not change the Windows sign-in setting.");
+                }
+                break;
+            case SettingsChange.AfterCapture:
+                if (preferences.AfterCapture != AfterCaptureAction.OpenEditor)
+                    silentChoice = preferences.AfterCapture;
+                SilentCaptureChanged?.Invoke();
+                break;
+            case SettingsChange.CaptureKeys:
+                RegisterCaptureShortcuts();
+                RefreshCaptureBar();
+                RefreshHome();
+                break;
+            case SettingsChange.ToolKeys:
+                RefreshToolbarTips();
+                break;
+            case SettingsChange.FitToWindow:
+                Surface.SetFit(preferences.FitToWindow);
+                break;
+            case SettingsChange.CheckUpdates when OperatingSystem.IsWindows() && preferences.CheckUpdates:
+                _ = CheckUpdatesInBackgroundAsync(closing.Token);
+                break;
+        }
+        return null;
+    }
+
+    private bool shortcutsSuspended;
+
+    // While a key is recorded in the settings the global shortcuts step aside, so a combination that is already taken
+    // reaches the recorder instead of starting a capture.
+    private void SetShortcutRecording(bool recording)
+    {
+        shortcutsSuspended = recording;
+        if (recording)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                windowsShortcuts?.Dispose();
+                windowsShortcuts = null;
+            }
+        }
+        else
+            RegisterCaptureShortcuts();
+    }
+
+    internal ShortcutCheatSheet? Sheet { get; private set; }
+
+    internal async Task ShowShortcutSheet(Window? owner = null)
+    {
+        if (Sheet is not null)
+            return;
+        var sheet = new ShortcutCheatSheet(preferences, platform);
+        Sheet = sheet;
+        try { await sheet.ShowDialog(owner ?? this); }
+        finally { Sheet = null; }
     }
 
     private Task OpenHistoryEntryAsync(CaptureHistory.Entry entry) => RunAsync(async () =>
@@ -344,7 +412,12 @@ internal sealed partial class EditorWindow : Window
             return;
         if (preferences.CheckUpdates)
             _ = CheckUpdatesInBackgroundAsync(closing.Token);
-        if (TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
+        RegisterCaptureShortcuts();
+    }
+
+    private void RegisterCaptureShortcuts()
+    {
+        if (!OperatingSystem.IsWindows() || shortcutsSuspended || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
             return;
         windowsShortcuts?.Dispose();
         windowsShortcuts = new WindowsCaptureShortcuts(this, handle.Handle, preferences.CaptureKeys,

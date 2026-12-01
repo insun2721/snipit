@@ -26,6 +26,8 @@ internal static class TestRunner
         ("Filmstrip", FilmstripTests.Run),
         ("Shell", ShellTests.Run),
         ("CaptureFlow", CaptureFlowTests.Run),
+        ("Settings", SettingsTests.Run),
+        ("RegionOverlay", RegionOverlayTests.Run),
         ("ShellScreenshots", ShellScreenshots.Run),
         ("HardcodedColors", HardcodedColorTests.Run),
     ];

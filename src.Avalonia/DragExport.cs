@@ -12,6 +12,8 @@ internal static class DragExport
     // Pointer distance in DIPs before a press becomes a drag, so a plain click stays a click.
     internal const double Threshold = 6;
     internal static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
+    // At exit only files older than this go: an app that was handed a file may still read it lazily for a while.
+    internal static readonly TimeSpan ExitMaxAge = TimeSpan.FromHours(1);
 
     // A profile folder given by SNIPIT_DATA_DIRECTORY (tests, side-by-side profiles) keeps its own drag files, so it never
     // touches those of the installed app in the system temp folder.
@@ -51,9 +53,12 @@ internal static class DragExport
         throw new IOException("Too many drag files.");
     }
 
-    // Removes files older than MaxAge. Files are not removed at exit: a target app may still read a dropped file lazily.
-    // A file another app still holds is left for next time.
-    internal static void Cleanup(DateTime now)
+    // Removes files older than MaxAge. A file another app still holds is left for next time.
+    internal static void Cleanup(DateTime now) => Cleanup(now, MaxAge);
+
+    internal static void CleanupAtExit(DateTime now) => Cleanup(now, ExitMaxAge);
+
+    private static void Cleanup(DateTime now, TimeSpan maxAge)
     {
         if (!Directory.Exists(Folder))
             return;
@@ -61,7 +66,7 @@ internal static class DragExport
         {
             try
             {
-                if (now - File.GetLastWriteTime(path) > MaxAge)
+                if (now - File.GetLastWriteTime(path) > maxAge)
                     File.Delete(path);
             }
             catch (IOException) { }

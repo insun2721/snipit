@@ -82,31 +82,30 @@ internal static class CaptureSettingsTests
         Check.Equal(AfterCaptureAction.QuickCard, DesktopPreferences.Load().AfterCapture, "Capture settings: an explicit quick card stays when saved");
     }
 
-    private static T Find<T>(Control root, Func<T, bool> match) where T : Control => root.GetLogicalDescendants().OfType<T>().Single(match);
-
     private static void SettingsWindowFields()
     {
         var preferences = new DesktopPreferences { AfterCapture = AfterCaptureAction.CopyOnly, FileNameTemplate = "Grab_{yyyyMMdd}" };
         var window = new SettingsWindow(preferences);
         Check.That(window.AfterCaptureBox.SelectedIndex == 2 && window.FileNameBox.Text == "Grab_{yyyyMMdd}", "Settings: the boxes show the stored values");
-        Check.That(window.FileNameNote.Text!.StartsWith("Example: Grab_") && !window.FileNameNote.Classes.Contains("errorText"),
+        Check.That(window.FileNameNote.Text!.StartsWith("Example: Grab_") && window.Row("fileName").MessageKind == SettingsMessageKind.None,
             "Settings: a valid pattern shows an example file name");
 
         window.FileNameBox.Text = "a:b";
-        Check.That(window.FileNameNote.Text!.StartsWith("This pattern cannot be used") && window.FileNameNote.Classes.Contains("errorText"),
-            "Settings: an unusable pattern shows the validation message");
+        Check.That(window.Row("fileName").MessageKind == SettingsMessageKind.Error && window.Row("fileName").Message!.StartsWith("This pattern cannot be used") &&
+            preferences.FileNameTemplate == "Grab_{yyyyMMdd}", "Settings: an unusable pattern shows the validation message under the row and is not stored");
         window.AfterCaptureBox.SelectedIndex = 1;
-        Find<Button>(window, button => button.Content as string == "Apply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check.That(preferences.AfterCapture == AfterCaptureAction.OpenEditor && preferences.FileNameTemplate == FileNameTemplate.Default &&
-            window.FileNameBox.Text == FileNameTemplate.Default && !preferences.SilentCapture,
-            "Settings: Apply stores the action and replaces an unusable pattern with the default");
+        Check.That(preferences.AfterCapture == AfterCaptureAction.OpenEditor && !preferences.SilentCapture &&
+            DesktopPreferences.Load().AfterCapture == AfterCaptureAction.OpenEditor && DesktopPreferences.Load().FileNameTemplate == "Grab_{yyyyMMdd}",
+            "Settings: the action is stored at once, and the refused pattern leaves the stored one alone");
+        window.FileNameBox.Text = "";
+        Check.That(preferences.FileNameTemplate == FileNameTemplate.Default && window.Row("fileName").MessageKind == SettingsMessageKind.None,
+            "Settings: an empty pattern means the default one");
 
         window = new SettingsWindow(preferences);
         window.FileNameBox.Text = "Mine_{HHmm}";
         window.AfterCaptureBox.SelectedIndex = 0;
-        Find<Button>(window, button => button.Content as string == "Apply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check.That(preferences.FileNameTemplate == "Mine_{HHmm}" && preferences.AfterCapture == AfterCaptureAction.QuickCard && preferences.SilentCapture,
-            "Settings: a valid pattern and the quick card are stored");
+        Check.That(preferences.FileNameTemplate == "Mine_{HHmm}" && preferences.AfterCapture == AfterCaptureAction.QuickCard && preferences.SilentCapture &&
+            DesktopPreferences.Load().FileNameTemplate == "Mine_{HHmm}", "Settings: a valid pattern and the quick card are stored");
         window.Close();
 
         UiLanguage.Korean = true;

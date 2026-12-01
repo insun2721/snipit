@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -10,6 +12,21 @@ namespace SnipIt.Desktop;
 internal sealed partial class EditorWindow
 {
     private readonly Dictionary<CaptureMode, Button> modeButtons = [];
+    private readonly List<MenuItem> delayItems = [];
+    private MenuItem? delayTarget;
+    private bool heldOpenedMenu;
+    private IDisposable? holdTimer;
+    private Point holdStart;
+    internal static readonly TimeSpan HoldDelay = TimeSpan.FromMilliseconds(500);
+    private const double HoldTolerance = 12;
+
+    // Delayed capture counts down in front of the area capture (Windows, macOS); Linux has no such capture.
+    internal bool DelayedCaptureAvailable => platform.Windows || platform.MacOS;
+    internal IReadOnlyList<MenuItem> DelayItems => delayItems;
+    internal string? DelayTargetText => delayTarget?.Header as string;
+
+    // Tests replace the countdown window: it returns true when the time ran out, false when it was cancelled.
+    internal Func<int, CancellationToken, Task<bool>> Countdown { get; set; } = CountdownWindow.RunAsync;
 
     internal CaptureMode LastCaptureMode => platform.CaptureModes.Contains(preferences.LastCaptureMode)
         ? preferences.LastCaptureMode : CaptureMode.Region;
@@ -37,8 +54,74 @@ internal sealed partial class EditorWindow
                 modeButtons.Add(mode, button);
                 ModeButtons.Children.Add(button);
             }
-        CaptureButton.Click += async (_, _) => await RunCaptureAsync(LastCaptureMode);
+        CaptureButton.Click += async (_, _) =>
+        {
+            if (heldOpenedMenu)
+            {
+                heldOpenedMenu = false;
+                return;
+            }
+            await RunCaptureAsync(LastCaptureMode);
+        };
+        InitializeDelayMenu();
         RefreshCaptureBar();
+    }
+
+    // Right-click or holding the capture button (mouse or touch) offers the delayed captures.
+    private void InitializeDelayMenu()
+    {
+        if (!DelayedCaptureAvailable)
+            return;
+        var menu = new ContextMenu();
+        delayTarget = new MenuItem { IsEnabled = false };
+        menu.Items.Add(delayTarget);
+        menu.Items.Add(new Separator());
+        foreach (var seconds in DelayedCapture.Seconds)
+        {
+            var item = new MenuItem { Header = DelayedCapture.MenuText(seconds) };
+            var chosen = seconds;
+            item.Click += async (_, _) => await RunDelayedCaptureAsync(chosen);
+            menu.Items.Add(item);
+            delayItems.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = UiLanguage.Get(DelayedCapture.MenuCancelNote), IsEnabled = false });
+        CaptureButton.ContextMenu = menu;
+
+        // Holding the button (mouse, touch or pen) opens the same menu. Avalonia's hold gesture does not run on a Button
+        // (it handles the press itself), so the hold is timed here. The click that ends a hold must not start a capture.
+        CaptureButton.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            heldOpenedMenu = false;
+            StopHold();
+            var point = e.GetCurrentPoint(CaptureButton);
+            if (!point.Properties.IsLeftButtonPressed || !CaptureButton.IsEnabled)
+                return;
+            holdStart = point.Position;
+            holdTimer = UiTimer.Schedule(HoldDelay, () =>
+            {
+                holdTimer = null;
+                if (closing.IsCancellationRequested)
+                    return;
+                heldOpenedMenu = true;
+                if (!menu.IsOpen)
+                    menu.Open(CaptureButton);
+            });
+        }, RoutingStrategies.Tunnel);
+        CaptureButton.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            var moved = e.GetPosition(CaptureButton) - holdStart;
+            if (holdTimer is not null && Math.Abs(moved.X) + Math.Abs(moved.Y) > HoldTolerance)
+                StopHold();
+        }, RoutingStrategies.Tunnel);
+        CaptureButton.AddHandler(PointerReleasedEvent, (_, _) => StopHold(), RoutingStrategies.Tunnel);
+        CaptureButton.PointerCaptureLost += (_, _) => StopHold();
+    }
+
+    private void StopHold()
+    {
+        holdTimer?.Dispose();
+        holdTimer = null;
     }
 
     private string CaptureShortcut(CaptureMode mode) => platform.Windows
@@ -55,8 +138,13 @@ internal sealed partial class EditorWindow
             button.Classes.Set("last", mode == last);
             ToolTip.SetTip(button, WithShortcut(UiLanguage.Get(CaptureModeInfo.Label(mode)), CaptureShortcut(mode)));
         }
-        ToolTip.SetTip(CaptureButton, WithShortcut($"{UiLanguage.Get("Capture")}: {UiLanguage.Get(CaptureModeInfo.Label(last))}",
-            CaptureShortcut(last)));
+        var tip = WithShortcut($"{UiLanguage.Get("Capture")}: {UiLanguage.Get(CaptureModeInfo.Label(last))}", CaptureShortcut(last));
+        if (DelayedCaptureAvailable)
+            tip += Environment.NewLine + UiLanguage.Get("Right-click or hold for a delayed capture");
+        ToolTip.SetTip(CaptureButton, tip);
+        if (delayTarget is not null)
+            delayTarget.Header = string.Format(UiLanguage.Get("Delayed capture: {0}"),
+                UiLanguage.Get(CaptureModeInfo.Label(DelayedCapture.TargetMode(last))));
     }
 
     internal void RememberCaptureMode(CaptureMode mode)
@@ -95,6 +183,73 @@ internal sealed partial class EditorWindow
         });
     }
 
+    // Counts down with the editor out of the way, then captures the last chosen mode (area, screen or window) as usual,
+    // so the result follows the after-capture setting. Cancelling the countdown brings the editor back and captures nothing.
+    internal Task RunDelayedCaptureAsync(int seconds, bool editOnEscape = false)
+    {
+        if (!DelayedCaptureAvailable || !DelayedCapture.Seconds.Contains(seconds))
+            return Task.CompletedTask;
+        return RunAsync(() => DelayedCaptureAsync(seconds, editOnEscape));
+    }
+
+    private async Task DelayedCaptureAsync(int seconds, bool editOnEscape)
+    {
+        var mode = DelayedCapture.TargetMode(LastCaptureMode);
+        var token = closing.Token;
+        var restore = HideEditorForDelay();
+        var restored = false;
+        try
+        {
+            var counted = await Countdown(seconds, token);
+            // The editor is closing: nothing to bring back and nothing to capture.
+            if (token.IsCancellationRequested)
+                return;
+            if (!counted)
+            {
+                restore();
+                restored = true;
+                if (IsVisible && WindowState != WindowState.Minimized)
+                    ShowInfo("Capture cancelled.");
+                return;
+            }
+            await CaptureAsync(mode, editOnEscape);
+        }
+        finally
+        {
+            if (!restored)
+                restore();
+        }
+    }
+
+    // Pinned captures may be picked by the region overlay's window detection; SnipIt's other windows may not.
+    private IReadOnlyCollection<nint> PinHandles() =>
+        [.. pins.Select(pin => pin.TryGetPlatformHandle()?.Handle ?? 0).Where(handle => handle != 0)];
+
+    // The editor steps aside for the countdown (minimized on Windows, hidden elsewhere); the returned action puts it back.
+    private Action HideEditorForDelay()
+    {
+        if (!IsVisible)
+            return () => { };
+        var previous = WindowState;
+        if (platform.Windows)
+        {
+            if (previous == WindowState.Minimized)
+                return () => { };
+            WindowState = WindowState.Minimized;
+            return () =>
+            {
+                if (!closing.IsCancellationRequested)
+                    WindowState = previous;
+            };
+        }
+        Hide();
+        return () =>
+        {
+            if (!closing.IsCancellationRequested)
+                Show();
+        };
+    }
+
     // Tests replace the screen capture so that no real capture starts.
     internal Func<CaptureMode, Task<byte[]?>>? CaptureSource { get; set; }
 
@@ -112,7 +267,7 @@ internal sealed partial class EditorWindow
             if (minimize)
                 await Task.Delay(350, token);
             var snapshot = await WindowsCapture.SnapshotAsync(token);
-            var selection = await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape: false, token, preferences);
+            var selection = await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape: false, token, preferences, PinHandles());
             if (selection.Bounds is not { } area)
                 return;
 
@@ -231,7 +386,7 @@ internal sealed partial class EditorWindow
                 await Task.Delay(120, cancellationToken);
             var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken, preferences.IncludeCursor && mode != CaptureMode.Scrolling);
             var selection = mode is CaptureMode.Region or CaptureMode.Scrolling
-                ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region, cancellationToken, preferences)
+                ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region, cancellationToken, preferences, PinHandles())
                 : new WindowsCaptureOverlay.Selection(mode == CaptureMode.Window ? WindowsCapture.WindowBounds(target) : snapshot.Bounds);
             if (mode == CaptureMode.Scrolling && selection.Bounds is { } scrollingArea)
             {

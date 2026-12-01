@@ -8,6 +8,22 @@ namespace SnipIt.Desktop;
 
 internal static class Program
 {
+    // "Delayed capture" submenu of the tray: 3, 5 and 10 seconds; null where delayed capture is not offered.
+    internal static NativeMenuItem? DelayedCaptureMenu(EditorWindow editor)
+    {
+        if (!editor.DelayedCaptureAvailable)
+            return null;
+        var submenu = new NativeMenu();
+        foreach (var seconds in DelayedCapture.Seconds)
+        {
+            var item = new NativeMenuItem(DelayedCapture.TrayText(seconds));
+            var chosen = seconds;
+            item.Click += async (_, _) => await editor.RunDelayedCaptureAsync(chosen, editOnEscape: true);
+            submenu.Items.Add(item);
+        }
+        return new NativeMenuItem(UiLanguage.Get("Delayed capture")) { Menu = submenu };
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -85,6 +101,8 @@ internal sealed class App : Application
             Add("Record GIF", async () => await editor.RunCaptureAsync(CaptureMode.Gif));
             Add("Scrolling capture", async () => await editor.RunCaptureAsync(CaptureMode.Scrolling));
         }
+        if (Program.DelayedCaptureMenu(editor) is { } delayed)
+            menu.Items.Add(delayed);
         menu.Items.Add(new NativeMenuItemSeparator());
         Add("Paste image", async () => await editor.PasteFromTrayAsync());
         Add("Open last silent capture", editor.OpenLastSilentCapture);

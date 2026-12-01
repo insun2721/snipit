@@ -4,6 +4,13 @@ using Avalonia.Media;
 
 namespace SnipIt.Desktop;
 
+internal sealed class ToolKeyCleanup
+{
+    public EditorTool Tool { get; set; }
+    public Key From { get; set; }
+    public Key To { get; set; }
+}
+
 internal sealed class DesktopPreferences
 {
     internal static readonly string Storage = Environment.GetEnvironmentVariable("SNIPIT_DATA_DIRECTORY") is { Length: > 0 } profile
@@ -41,6 +48,7 @@ internal sealed class DesktopPreferences
     public string SaveFormat { get; set; } = "png";
     public int OverlayShade { get; set; } = 24;
     public int MagnifierPosition { get; set; }
+    public bool AdjustBeforeConfirm { get; set; }
     public int GifFramesPerSecond { get; set; } = 30;
     public int GifMaxSeconds { get; set; } = 60;
     public bool SkipDuplicateGifFrames { get; set; } = true;
@@ -51,6 +59,8 @@ internal sealed class DesktopPreferences
         [EditorTool.Ellipse] = Key.E, [EditorTool.Text] = Key.T, [EditorTool.Highlight] = Key.H,
         [EditorTool.Mosaic] = Key.M, [EditorTool.Blur] = Key.B, [EditorTool.Step] = Key.N
     };
+    // Keys that Load had to change because tools shared a key (or took F); the settings window tells the user once.
+    public List<ToolKeyCleanup> ToolKeyCleanups { get; set; } = [];
     public Dictionary<CaptureMode, string> CaptureKeys { get; set; } = new()
     {
         [CaptureMode.Region] = "Ctrl+Shift+C", [CaptureMode.Desktop] = "PrintScreen",
@@ -77,6 +87,16 @@ internal sealed class DesktopPreferences
     internal void SetToolColor(EditorTool tool, Color color) => ToolColors[tool.ToString()] = AnnotationPalette.ToHex(color);
 
     internal void SetToolWidth(EditorTool tool, float width) => ToolWidths[tool.ToString()] = width;
+
+    // A shallow copy of every setting, and the way back to it. A change that cannot take effect is undone from a snapshot.
+    internal DesktopPreferences Snapshot() => (DesktopPreferences)MemberwiseClone();
+
+    internal void Restore(DesktopPreferences snapshot)
+    {
+        foreach (var property in typeof(DesktopPreferences).GetProperties())
+            if (property.CanWrite && property.GetIndexParameters().Length == 0)
+                property.SetValue(this, property.GetValue(snapshot));
+    }
 
     internal const Key FilmstripKey = Key.F;
 
@@ -122,7 +142,16 @@ internal sealed class DesktopPreferences
                             defaults.ToolKeys[tool] = key;
                             chosen.Add(tool);
                         }
+                var requested = new Dictionary<EditorTool, Key>(defaults.ToolKeys);
                 ResolveToolKeys(defaults.ToolKeys, chosen, new DesktopPreferences().ToolKeys);
+                var cleanups = (saved.ToolKeyCleanups ?? []).Where(entry => Enum.IsDefined(entry.Tool)).ToList();
+                foreach (var (tool, key) in defaults.ToolKeys.OrderBy(pair => (int)pair.Key))
+                    if (requested[tool] != key)
+                    {
+                        cleanups.RemoveAll(entry => entry.Tool == tool);
+                        cleanups.Add(new ToolKeyCleanup { Tool = tool, From = requested[tool], To = key });
+                    }
+                saved.ToolKeyCleanups = cleanups;
                 if (saved.CaptureKeys is not null)
                     foreach (var (mode, key) in saved.CaptureKeys)
                         if (defaults.CaptureKeys.ContainsKey(mode)) defaults.CaptureKeys[mode] = key;

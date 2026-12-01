@@ -57,6 +57,28 @@ internal sealed class WindowsCaptureShortcuts : IDisposable
             gesture.Key is >= Key.F1 and <= Key.F24);
     }
 
+    internal enum Problem { None, NeedsModifier, EditorKey }
+
+    // What a new global shortcut may be. Letters, numbers and F1-F12 need Ctrl, Alt or the Windows key (Shift alone would
+    // swallow capital letters in every app); alone only PrintScreen and F13-F24 are fine. The keys the editor uses itself
+    // (copy, paste, save, undo, redo, open, select all) stay free so a capture shortcut never takes them away.
+    internal static Problem Check(KeyGesture gesture, ShellPlatform platform)
+    {
+        var modifiers = gesture.KeyModifiers;
+        var standalone = gesture.Key == Key.PrintScreen || gesture.Key is >= Key.F13 and <= Key.F24;
+        if (!standalone && (modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == KeyModifiers.None)
+            return Problem.NeedsModifier;
+        var command = platform.MacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+        var reserved = gesture.Key switch
+        {
+            Key.C or Key.V or Key.O or Key.A => modifiers == command,
+            Key.S or Key.Z => modifiers == command || modifiers == (command | KeyModifiers.Shift),
+            Key.Y => modifiers == command,
+            _ => false
+        };
+        return reserved ? Problem.EditorKey : Problem.None;
+    }
+
     private static uint Modifiers(KeyModifiers modifiers) =>
         (modifiers.HasFlag(KeyModifiers.Alt) ? 1u : 0u) |
         (modifiers.HasFlag(KeyModifiers.Control) ? 2u : 0u) |

@@ -41,7 +41,9 @@ internal static class ErrorText
         InvalidOperationException or InvalidDataException or PlatformNotSupportedException or NotSupportedException
             when Known.Contains(exception.Message) => UiLanguage.Get(exception.Message),
         InvalidOperationException when LeadingSentence(exception.Message) is { } sentence => UiLanguage.Get(sentence),
-        TaskCanceledException or TimeoutException or HttpRequestException =>
+        // HttpClient reports its own timeout as a TaskCanceledException that wraps a TimeoutException; any other cancellation
+        // (the user, a closing window) says nothing about the network.
+        TaskCanceledException { InnerException: TimeoutException } or TimeoutException or HttpRequestException =>
             UiLanguage.Get("Could not reach the server. Check your connection and try again."),
         UnauthorizedAccessException => UiLanguage.Get("SnipIt does not have permission to do that."),
         IOException io when IsDiskFull(io) => UiLanguage.Get("The disk is full. Free some space and try again."),

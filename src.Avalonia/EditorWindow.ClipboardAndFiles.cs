@@ -124,10 +124,20 @@ internal sealed partial class EditorWindow
     // system clipboard and lets go of the bitmap, so it can be freed once the flush succeeded (it stays if the flush threw).
     // macOS puts the bitmap on the pasteboard as a promise that is fulfilled when another app pastes, and X11 and Wayland answer
     // paste requests later; on those systems the bitmap must stay alive until the next copy replaces it.
-    internal static bool RendersClipboardOnFlush => OperatingSystem.IsWindows();
+    internal static bool RendersClipboardOnFlush => RendersClipboardOnFlushOverride ?? OperatingSystem.IsWindows();
+
+    // Tests set this to walk through both branches on one system.
+    internal static bool? RendersClipboardOnFlushOverride { get; set; }
 
     // Tests replace this to run without a system clipboard.
     internal Func<byte[], Task>? ClipboardWriter { get; set; }
+
+    // Tests replace these two to run the decoded-bitmap path without touching the system clipboard.
+    internal Func<Bitmap, Task>? ClipboardBitmapSetter { get; set; }
+    internal Func<Task>? ClipboardFlusher { get; set; }
+
+    // Whether a decoded copy of the last copied image is still held for a clipboard that fetches it later.
+    internal bool HoldsClipboardBitmap => clipboardBitmap is not null;
 
     // A canceled copy (an automatic one that a newer edit replaced) gives up while waiting and again once it has the gate.
     private async Task CopyImageAsync(byte[] bytes, CancellationToken cancellation = default)
@@ -143,12 +153,14 @@ internal sealed partial class EditorWindow
                 await writer(bytes);
                 return;
             }
-            var clipboard = Clipboard ?? throw new InvalidOperationException("Clipboard unavailable.");
+            var clipboard = Clipboard;
+            if (clipboard is null && (ClipboardBitmapSetter is null || ClipboardFlusher is null))
+                throw new InvalidOperationException("Clipboard unavailable.");
             using var stream = new MemoryStream(bytes);
             var bitmap = new Bitmap(stream);
             try
             {
-                await clipboard.SetBitmapAsync(bitmap);
+                await (ClipboardBitmapSetter?.Invoke(bitmap) ?? clipboard!.SetBitmapAsync(bitmap));
             }
             catch
             {
@@ -157,7 +169,7 @@ internal sealed partial class EditorWindow
             }
             clipboardBitmap?.Dispose();
             clipboardBitmap = bitmap;
-            await clipboard.FlushAsync();
+            await (ClipboardFlusher?.Invoke() ?? clipboard!.FlushAsync());
             if (RendersClipboardOnFlush)
             {
                 clipboardBitmap = null;

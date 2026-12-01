@@ -55,7 +55,7 @@ internal static class ReviewFixTests
             "Error text: OCR shows only its fixed sentence");
         Check.Equal("macOS screenshot capture failed.", ErrorText.General(new InvalidOperationException("macOS screenshot capture failed. screencapture: bad flag")),
             "Error text: the macOS capture shows only its fixed sentence");
-        Check.That(ErrorText.General(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout")).StartsWith("Could not reach the server"),
+        Check.That(ErrorText.General(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout", new TimeoutException())).StartsWith("Could not reach the server"),
             "Error text: an HttpClient time-out reads as a network problem");
         Check.That(ErrorText.General(new TimeoutException()).StartsWith("Could not reach the server"), "Error text: a time-out reads as a network problem");
         Check.That(ErrorText.General(new InvalidOperationException("some new message nobody listed")) == "Something went wrong. Please try again.",
@@ -388,20 +388,20 @@ internal static class ReviewFixTests
 
     private static void SettingsFields()
     {
-        var window = new SettingsWindow(new DesktopPreferences());
+        var window = new SettingsWindow(new DesktopPreferences()) { Saver = _ => { } };
         Check.That(AutomationProperties.GetName(window.AfterCaptureBox) == "After capture" && AutomationProperties.GetName(window.FileNameBox) == "File name pattern" &&
             AutomationProperties.GetName(window.ThemePicker) == "Theme", "Settings: combo boxes and inputs carry the name of their label for screen readers");
-        var panel = (StackPanel)window.FileNameBox.Parent!;
-        var order = panel.Children.ToList();
-        var note = order.IndexOf(window.FileNameNote);
-        Check.That(note == order.IndexOf(window.FileNameBox) + 1, "Settings: the file name message sits right below the input");
-        Check.That(order.OfType<CheckBox>().Where(box => box.Content as string == "Keep capture history").All(box => order.IndexOf(box) > note) &&
-            order.IndexOf(window.FileNameBox) < 12, "Settings: the file name pattern is near the top, in view when the window opens");
+        window.SelectSection(SettingsSection.Save);
+        var order = window.ShownRows.Select(row => row.Id).ToList();
+        Check.That(order.SequenceEqual(["saveFolder", "saveFormat", "fileName"]), "Settings: the save section lists folder, format and file name pattern");
+        var row = window.Row("fileName");
+        Check.That(row.View.Child is Grid grid && grid.Children.Contains(row.MessageBlock) && Grid.GetRow(row.MessageBlock) == 1,
+            "Settings: the file name message sits right below the input, in the same row");
         window.Close();
         UiLanguage.Korean = true;
         try
         {
-            window = new SettingsWindow(new DesktopPreferences());
+            window = new SettingsWindow(new DesktopPreferences()) { Saver = _ => { } };
             Check.Equal("파일 이름 형식", AutomationProperties.GetName(window.FileNameBox), "Settings: the field names are translated");
             window.Close();
         }

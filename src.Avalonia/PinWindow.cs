@@ -24,6 +24,8 @@ internal sealed class PinWindow : Window
     private PointerPressedEventArgs? pressed;
     private Point pressedAt;
     private IDisposable? settle;
+    private bool moving;
+    private bool settleDeferred;
 
     internal byte[] Png { get; }
     internal double Zoom => zoom;
@@ -108,6 +110,8 @@ internal sealed class PinWindow : Window
 
         PointerPressed += OnPressed;
         PointerMoved += OnMoved;
+        // Starting the system move releases the pointer capture, so these must not end the move: only the end of the
+        // move loop (MoveWindow) does.
         PointerReleased += (_, _) => pressed = null;
         PointerCaptureLost += (_, _) => pressed = null;
         PointerWheelChanged += OnWheel;
@@ -142,7 +146,31 @@ internal sealed class PinWindow : Window
     private void ScheduleSettle()
     {
         settle?.Dispose();
+        settle = null;
+        if (moving)
+        {
+            settleDeferred = true;
+            return;
+        }
         settle = UiTimer.Schedule(TimeSpan.FromMilliseconds(250), SettleNow);
+    }
+
+    // The system move loop of a drag keeps the window under the pointer; settling in the middle of it would pull the
+    // window away from the pointer. The one settle happens when the move has ended.
+    private void MoveWindow(PointerPressedEventArgs trigger)
+    {
+        moving = true;
+        settleDeferred = false;
+        try { MoveStarter(trigger); }
+        finally { EndMove(); }
+    }
+
+    private void EndMove()
+    {
+        moving = false;
+        if (settleDeferred)
+            SettleNow();
+        settleDeferred = false;
     }
 
     // Keeps a corner of the pin on some screen.
@@ -150,6 +178,11 @@ internal sealed class PinWindow : Window
     {
         settle?.Dispose();
         settle = null;
+        if (moving)
+        {
+            settleDeferred = true;
+            return;
+        }
         var reachable = OverlayPlacement.KeepReachable(ScreenAreas(), Position, WindowPixelSize(Scale), 48);
         if (reachable != Position)
             Position = reachable;
@@ -214,6 +247,10 @@ internal sealed class PinWindow : Window
             }
             Copied?.Invoke(this);
         }
+        catch (OperationCanceledException)
+        {
+            // The editor that does the copying is closing; there is nobody left to tell.
+        }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or System.Runtime.InteropServices.COMException)
         {
             Failed?.Invoke(this, exception);
@@ -241,7 +278,7 @@ internal sealed class PinWindow : Window
         if (pressed is not { } trigger || !DragExport.ExceedsThreshold(pressedAt, e.GetPosition(this)))
             return;
         pressed = null;
-        MoveStarter(trigger);
+        MoveWindow(trigger);
     }
 
     private void OnWheel(object? sender, PointerWheelEventArgs e)
