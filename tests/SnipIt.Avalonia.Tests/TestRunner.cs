@@ -28,6 +28,7 @@ internal static class TestRunner
         ("Beautify", BeautifyTests.Run),
         ("CaptureFlow", CaptureFlowTests.Run),
         ("Settings", SettingsTests.Run),
+        ("Restart", RestartTests.Run),
         ("HistoryEdit", HistoryEditTests.Run),
         ("RegionOverlay", RegionOverlayTests.Run),
         ("Gif", GifTests.Run),

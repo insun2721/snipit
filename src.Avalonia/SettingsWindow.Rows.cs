@@ -86,14 +86,32 @@ internal sealed partial class SettingsWindow
         return row;
     }
 
+    // The language is stored at once but the running windows keep the old one; going back to it needs no restart.
+    private void ShowLanguageNotice(SettingsRow row)
+    {
+        if (loading > 0)
+            return;
+        if (preferences.KoreanInterface != UiLanguage.Korean)
+            row.Show(UiLanguage.Get("Restart SnipIt to apply the new language."), SettingsMessageKind.Info, withAction: true);
+        else
+            row.Clear();
+    }
+
     private void BuildRows()
     {
         var p = preferences;
         var general = SettingsSection.General;
         var capture = SettingsSection.Capture;
 
-        Choice("language", general, "Interface language (restart required)", ["English", "한국어"], () => p.KoreanInterface ? 1 : 0,
-            index => p.KoreanInterface = index == 1, SettingsChange.Language, notice: "Restart SnipIt to change the language.");
+        var language = Choice("language", general, "Interface language", ["English", "한국어"], () => p.KoreanInterface ? 1 : 0,
+            index => p.KoreanInterface = index == 1, SettingsChange.Language);
+        language.AddAction("Restart now", () =>
+        {
+            Close();
+            host.Restart();
+        });
+        ((ComboBox)language.Editor!).SelectionChanged += (_, _) => ShowLanguageNotice(language);
+        ShowLanguageNotice(language);
         var theme = Choice("theme", general, "Theme", [.. AppTheme.Choices.Select(choice => UiLanguage.Get(choice == AppTheme.Auto ? "System default" : choice))],
             () => AppTheme.IndexOf(p.Theme), index =>
             {

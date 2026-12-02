@@ -335,6 +335,7 @@ internal sealed partial class EditorWindow : Window
                 Apply = ApplySettingsChange,
                 UnavailableShortcuts = () => OperatingSystem.IsWindows() && windowsShortcuts is { } shortcuts ? shortcuts.Unavailable : [],
                 RecordingShortcut = SetShortcutRecording,
+                Restart = RestartApplication,
                 ShowShortcutList = owner => _ = ShowShortcutSheet(owner)
             };
             var dialog = new SettingsWindow(preferences, host, platform);
@@ -342,6 +343,43 @@ internal sealed partial class EditorWindow : Window
             if (dialog.CheckUpdatesRequested)
                 await ShowUpdatesAsync();
         });
+    }
+
+    // Tests replace how the new process is started.
+    internal Func<System.Diagnostics.ProcessStartInfo, bool> RestartLauncher { get; set; } = AppRestart.Start;
+
+    // Saves what a close would save, starts SnipIt again and quits for real (not into the tray). A failed start keeps this one running.
+    internal void RestartApplication()
+    {
+        FinishInlineText(apply: true);
+        SaveCurrentHistory();
+        SaveWindowState();
+        SaveBeautifyStyle();
+        // The settings were stored as they changed, and storing them once more makes sure the language is on disk before the
+        // new process reads it. A save that cannot be done stops the restart: it would lose the work or the language.
+        var preferencesSaved = SavePreferences();
+        if (preferencesSaved)
+            windowStateUnsaved = beautifyStyleUnsaved = false;
+        var historyUnsaved = historyDirty && preferences.CaptureHistory && HistoryEntry is not null && Surface.Document is not null;
+        if (!preferencesSaved || historyUnsaved)
+        {
+            ErrorLog.Write("restart", $"Not restarted: settings saved {preferencesSaved}, history saved {!historyUnsaved}.");
+            ShowError("SnipIt was not restarted because your work could not be saved.");
+            return;
+        }
+        try
+        {
+            var info = AppRestart.CreateStartInfo(Environment.ProcessId) ?? throw new InvalidOperationException("The program path is unknown.");
+            if (!RestartLauncher(info))
+                throw new InvalidOperationException("The new process did not start.");
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            ErrorLog.Write("restart", exception);
+            ShowError("Could not restart SnipIt. Close it and open it again to use the new language.");
+            return;
+        }
+        (ExitApplication ?? Close)();
     }
 
     // The settings window stores each change itself; this redoes what the editor derives from it.

@@ -32,7 +32,8 @@ internal static class Program
             UpdateInstaller.RunHelperAsync(args).GetAwaiter().GetResult();
             return;
         }
-        using var instance = OperatingSystem.IsWindows() ? new SingleInstance() : null;
+        args = AppRestart.Prepare(args);
+        using var instance = OperatingSystem.IsWindows() ? AppRestart.Acquire(() => new SingleInstance(), found => found.IsPrimary, AppRestart.Restarted) : null;
         if (instance is { IsPrimary: false })
         {
             instance.ActivateExisting();
@@ -131,7 +132,7 @@ internal sealed class App : Application
             args.Cancel = true;
             editor.Hide();
         };
-        if (editor.StartInTray && desktop.Args is not { Length: > 0 })
+        if (editor.StartInTray && !AppRestart.Restarted && desktop.Args is not { Length: > 0 })
         {
             if (editor.IsVisible)
                 editor.Hide();

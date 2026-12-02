@@ -25,6 +25,9 @@ internal sealed class SettingsHost
     // True while a shortcut is being recorded: the global shortcuts step aside so pressing one reaches the recorder.
     internal Action<bool> RecordingShortcut { get; init; } = _ => { };
 
+    // Restarts SnipIt (the settings window has closed itself by then).
+    internal Action Restart { get; init; } = () => { };
+
     internal Action<Window> ShowShortcutList { get; init; } = _ => { };
 }
 
@@ -40,6 +43,8 @@ internal sealed class SettingsRow
     internal Border View { get; }
     internal TextBlock DescriptionBlock { get; }
     internal TextBlock MessageBlock { get; }
+    // A button under the message, shown with it when the message asks for that.
+    internal Button? ActionButton { get; private set; }
     internal SettingsMessageKind MessageKind { get; private set; }
     internal string? Message => MessageKind == SettingsMessageKind.None ? null : MessageBlock.Text;
     internal string? EnglishDescription { get; }
@@ -60,7 +65,7 @@ internal sealed class SettingsRow
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, DescriptionBlock } };
         MessageBlock = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24,
-            RowDefinitions = new RowDefinitions("Auto,Auto"), Children = { text, MessageBlock } };
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"), Children = { text, MessageBlock } };
         Grid.SetRow(MessageBlock, 1);
         Grid.SetColumnSpan(MessageBlock, 2);
         if (editor is not null)
@@ -74,8 +79,20 @@ internal sealed class SettingsRow
         View = new Border { Classes = { "settingsRow" }, Child = grid };
     }
 
-    internal void Show(string text, SettingsMessageKind kind)
+    internal void AddAction(string label, Action click)
     {
+        ActionButton = new Button { Content = UiLanguage.Get(label), Classes = { "quick" }, HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
+        ActionButton.Click += (_, _) => click();
+        Grid.SetRow(ActionButton, 2);
+        Grid.SetColumnSpan(ActionButton, 2);
+        ((Grid)View.Child!).Children.Add(ActionButton);
+    }
+
+    internal void Show(string text, SettingsMessageKind kind, bool withAction = false)
+    {
+        if (ActionButton is not null)
+            ActionButton.IsVisible = withAction && kind != SettingsMessageKind.None;
         MessageKind = kind;
         MessageBlock.Text = text;
         MessageBlock.IsVisible = kind != SettingsMessageKind.None;
@@ -85,6 +102,8 @@ internal sealed class SettingsRow
 
     internal void Clear()
     {
+        if (ActionButton is not null)
+            ActionButton.IsVisible = false;
         MessageKind = SettingsMessageKind.None;
         MessageBlock.Text = "";
         MessageBlock.IsVisible = false;
