@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>SnipIt-Avalonia</AssemblyName>
+    <AssemblyTitle>SnipIt</AssemblyTitle>
+    <Product>SnipIt</Product>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
     <Version>2.7.9</Version>
   </PropertyGroup>
