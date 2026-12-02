@@ -22,7 +22,7 @@ internal static class ImageExport
             return EncodeBmp(image);
         using var stream = new MemoryStream();
         using var data = image.GetReadableBitmapData();
-        GifEncoder.EncodeImage(data, stream);
+        GifEncoder.EncodeImage(data, stream, OptimizedPaletteQuantizer.Wu());
         return stream.ToArray();
     }
 
@@ -66,18 +66,42 @@ internal static class ImageExport
         return stream.ToArray();
     }
 
-    internal static byte[] EncodeGif(IReadOnlyList<(byte[] Png, int Delay)> frames, int width, int height)
+    // Each frame gets its own 256 colours chosen from its pixels; without a quantizer the encoder falls back to
+    // the fixed web-safe palette, which bands gradients and blurs text. Only the part of a frame that changed is
+    // stored, so a still screen with a moving pointer stays small and keeps its colours.
+    internal static byte[] EncodeGif(IReadOnlyList<(byte[] Png, int Delay)> frames, int width, int height) =>
+        EncodeGif(frames.Count, index => frames[index].Png, index => frames[index].Delay, width, height);
+
+    // Frames are read one at a time, and the GIF is built in a temporary file, so a long recording never needs
+    // all its frames, or a growing copy of the result, in memory at once.
+    internal static byte[] EncodeGif(int count, Func<int, byte[]> png, Func<int, int> delay, int width, int height)
     {
-        using var stream = new MemoryStream();
-        using (var encoder = new GifEncoder(stream, new System.Drawing.Size(width, height)) { RepeatCount = 0 })
+        using var stream = new FileStream(Path.Combine(Path.GetTempPath(), $"SnipIt-gif-{Guid.NewGuid():N}.gif"), FileMode.CreateNew,
+            FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose);
+        var animation = new AnimatedGifConfiguration(Decode(), Enumerable.Range(0, count).Select(index => TimeSpan.FromMilliseconds(delay(index) * 10)))
         {
-            foreach (var (png, delay) in frames)
+            Size = new System.Drawing.Size(width, height),
+            AnimationMode = AnimationMode.Repeat,
+            Quantizer = OptimizedPaletteQuantizer.Wu(),
+            AllowDeltaFrames = true
+        };
+        GifEncoder.EncodeAnimation(animation, stream);
+        if (stream.Length > Array.MaxLength)
+            throw new InvalidOperationException("The recording is too large to open as a GIF. Record a smaller area or a shorter time.");
+        var gif = new byte[stream.Length];
+        stream.Position = 0;
+        stream.ReadExactly(gif);
+        return gif;
+
+        // The encoder reads one frame at a time; each is released when the next one is requested.
+        IEnumerable<IReadableBitmapData> Decode()
+        {
+            for (var index = 0; index < count; index++)
             {
-                using var image = SKBitmap.Decode(png);
+                using var image = SKBitmap.Decode(png(index)) ?? throw new InvalidDataException("Could not read a recorded frame.");
                 using var data = image.GetReadableBitmapData();
-                encoder.AddImage(data, delay: delay);
+                yield return data;
             }
         }
-        return stream.ToArray();
     }
 }

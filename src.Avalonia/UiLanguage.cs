@@ -59,6 +59,14 @@ internal static class UiLanguage
         ["Click the page to capture while it scrolls · Esc cancels"] = "스크롤하며 캡처할 페이지를 클릭 · Esc는 취소",
         ["Could not bring the selected window to the front."] = "선택한 창을 앞으로 가져오지 못했습니다.",
         ["GIF recording area"] = "GIF 녹화 영역", ["Start recording"] = "녹화 시작",
+        ["Recording {0} / {1}"] = "녹화 중 {0} / {1}", ["Up to {0} · {1} fps"] = "최대 {0} · {1}fps",
+        ["Recording {0} / about {1}"] = "녹화 중 {0} / 약 {1}", ["Up to about {0} · {1} fps"] = "최대 약 {0} · {1}fps",
+        ["If the whole area keeps changing, the free disk space runs out in about {0}. With less movement it records longer, up to {1}."] =
+            "영역 전체가 계속 바뀌면 약 {0} 뒤에 디스크 여유 공간이 부족해집니다. 움직임이 적으면 최대 {1}까지 더 길게 녹화됩니다.",
+        ["The recording is too large to open as a GIF. Record a smaller area or a shorter time."] =
+            "녹화가 너무 커서 GIF로 열 수 없습니다. 더 작은 영역이나 더 짧은 시간으로 녹화하세요.",
+        ["Change the time limit and frame rate in Settings."] = "최대 녹화 시간과 초당 프레임은 설정에서 바꿀 수 있습니다.",
+        ["The recording stopped early because the disk is almost full."] = "디스크 여유 공간이 부족해 녹화를 일찍 멈췄습니다.",
         ["GIF preview"] = "GIF 미리보기",
         ["Choose a .gif filename to keep the animation."] = "애니메이션을 유지하려면 확장자가 .gif인 파일 이름을 선택하세요.",
         ["Move the window or resize its edges to set the recording area."] = "창을 옮기거나 가장자리를 드래그해 녹화 영역을 지정하세요.",

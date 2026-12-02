@@ -15,7 +15,8 @@ internal sealed class GifSelectionWindow : Window
     private readonly TaskCompletionSource<PixelRect?> selection = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Border region;
 
-    internal GifSelectionWindow()
+    // The time limit and frame rate come from Settings and are shown before recording starts.
+    internal GifSelectionWindow(int maxSeconds, int framesPerSecond)
     {
         Title = UiLanguage.Get("GIF recording area");
         Classes.Add("secondary");
@@ -42,10 +43,83 @@ internal sealed class GifSelectionWindow : Window
             Height = 460;
         }
 
-        var dimensions = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var dimensions = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var limit = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" }, TextTrimming = TextTrimming.CharacterEllipsis };
+        var setting = GifRecordingWindow.Clock(TimeSpan.FromSeconds(maxSeconds));
+        void ShowLimit(TimeSpan longest)
+        {
+            if (longest.TotalSeconds >= maxSeconds)
+            {
+                limit.Text = UiLanguage.Format("Up to {0} · {1} fps", setting, framesPerSecond);
+                ToolTip.SetTip(limit, UiLanguage.Get("Change the time limit and frame rate in Settings."));
+                return;
+            }
+            var about = GifRecordingWindow.Clock(TimeSpan.FromSeconds(Math.Floor(longest.TotalSeconds)));
+            limit.Text = UiLanguage.Format("Up to about {0} · {1} fps", about, framesPerSecond);
+            ToolTip.SetTip(limit, UiLanguage.Format(
+                "If the whole area keeps changing, the free disk space runs out in about {0}. With less movement it records longer, up to {1}.",
+                about, setting));
+        }
+        ShowLimit(TimeSpan.FromSeconds(maxSeconds));
+
+        // The limit that applies depends on how large the area is and what it shows, so it is worked out again
+        // whenever the area changes: one frame of what is under the window, compressed as a recording stores it.
+        var estimating = 0;
+        var estimate = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        var refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        void Reestimate()
+        {
+            estimate.Stop();
+            estimate.Start();
+        }
+        estimate.Tick += async (_, _) =>
+        {
+            estimate.Stop();
+            var bounds = RecordingBounds();
+            if (bounds.Width <= 0 || bounds.Height <= 0 || !IsVisible)
+                return;
+            var version = ++estimating;
+            long frameBytes;
+            double frameMilliseconds;
+            try
+            {
+                (frameBytes, frameMilliseconds) = await Task.Run(() =>
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    var length = WindowsCapture.Snapshot(bounds, false).Png.Length;
+                    return ((long)length, watch.Elapsed.TotalMilliseconds);
+                });
+            }
+            catch (InvalidOperationException) { return; }
+            // A large area takes longer to capture than the frame interval, so fewer frames a second are recorded.
+            var rate = Math.Min(framesPerSecond, 1000 / Math.Max(1, frameMilliseconds));
+            if (version == estimating && IsVisible)
+                ShowLimit(GifRecordingWindow.LongestRecording(frameBytes * rate, maxSeconds, GifFrameFile.FreeSpace()));
+        };
+        refresh.Tick += (_, _) => Reestimate();
+        Opened += (_, _) =>
+        {
+            // Left out of screen captures, so the estimate sees what is under the window, as the recording will.
+            if (TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+                WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
+            Reestimate();
+            refresh.Start();
+        };
+        Closed += (_, _) =>
+        {
+            estimate.Stop();
+            refresh.Stop();
+        };
         var start = new Button { Content = "Start recording", Classes = { "dialogAction", "primary" }, IsDefault = true };
         var cancel = new Button { Content = "Cancel", Classes = { "dialogAction" }, IsCancel = true };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { dimensions, start, cancel } };
+        // The buttons keep their own column, so a narrow window wraps or shortens the size and limit beside them
+        // instead of pushing the buttons out of view.
+        var details = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 10, LineSpacing = 2,
+            VerticalAlignment = VerticalAlignment.Center, Children = { dimensions, limit } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
+            Children = { start, cancel } };
+        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Children = { details, buttons } };
+        Grid.SetColumn(buttons, 1);
         region = new Border
         {
             BorderThickness = new Thickness(2), BorderBrush = new SolidColorBrush(Color.FromRgb(254, 43, 55)),
@@ -67,6 +141,7 @@ internal sealed class GifSelectionWindow : Window
             var bounds = RecordingBounds();
             dimensions.Text = $"{bounds.Width} × {bounds.Height} px";
             start.IsEnabled = bounds.Width > 0 && bounds.Height > 0;
+            Reestimate();
         }
 
         start.Click += (_, _) => StartRecording();

@@ -37,19 +37,23 @@ internal sealed partial class EditorWindow
         var prior = WindowState;
         var minimize = IsVisible && prior != WindowState.Minimized;
         byte[]? gif;
+        var diskFull = false;
         if (minimize)
             WindowState = WindowState.Minimized;
         try
         {
             if (minimize)
                 await Task.Delay(350, token);
-            var selection = await new GifSelectionWindow { Icon = Icon }.SelectAsync(token);
+            var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
+            var selection = await new GifSelectionWindow(Math.Clamp(preferences.GifMaxSeconds, 1, 180), fps) { Icon = Icon }
+                .SelectAsync(token);
             if (selection is not { } area)
                 return;
 
             recording = new GifRecordingWindow(area, preferences, token);
             recording.Show();
             gif = await recording.Completion.WaitAsync(token);
+            diskFull = recording.StoppedForDiskSpace;
         }
         finally
         {
@@ -58,7 +62,11 @@ internal sealed partial class EditorWindow
                 WindowState = prior;
         }
         if (gif is not null)
+        {
             await FinishStillCaptureAsync(gif, CaptureMode.Gif, forceEditor: true, pin: false);
+            if (diskFull)
+                SetStatus("The recording stopped early because the disk is almost full.", keep: true);
+        }
     }
 
     private void CloseCaptureNotifications()
