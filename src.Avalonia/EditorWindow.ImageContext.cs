@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 
 namespace SnipIt.Desktop;
 
@@ -9,16 +10,17 @@ internal sealed partial class EditorWindow
         var menu = new ContextMenu();
         menu.Opening += (_, args) => args.Cancel = Surface.Document is null || busy;
 
-        void Add(string label, Action action)
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        void Add(string label, Action action, KeyGesture? shortcut = null)
         {
-            var item = new MenuItem { Header = UiLanguage.Get(label) };
+            var item = UiChrome.MenuAction(label, shortcut);
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
 
-        Add("Copy", async () => await RunAsync(CopyAsync));
-        Add("Pin image", async () => await RunAsync(PinCurrentImageAsync));
-        Add("Save as…", async () => await RunAsync(SaveAsync));
+        Add("Copy", async () => await RunAsync(CopyAsync), new KeyGesture(Key.C, command));
+        Add("Save as…", async () => await RunAsync(SaveAsync), new KeyGesture(Key.S, command));
+        Add("Pin image", async () => await RunAsync(PinCurrentImageAsync), new KeyGesture(Key.P, command | KeyModifiers.Shift));
         Add("Recognize text (OCR)", async () => await RunAsync(RecognizeTextAsync));
         menu.Items.Add(new Separator());
         Add("Fit image to window", () => Surface.SetFit(true));

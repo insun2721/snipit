@@ -60,9 +60,8 @@ internal sealed partial class CaptureHistoryTile : UserControl
             ("Recognize text (OCR)", HistoryImageAction.RecognizeText)
         })
         {
-            var item = new MenuItem { Header = UiLanguage.Get(label) };
-            if (action == HistoryImageAction.Open)
-                item.InputGesture = new KeyGesture(Key.Enter);
+            var item = UiChrome.MenuAction(label,
+                action == HistoryImageAction.Open ? new KeyGesture(Key.Enter) : null);
             item.Click += (_, _) =>
             {
                 if (target is { } entry)
@@ -71,7 +70,7 @@ internal sealed partial class CaptureHistoryTile : UserControl
             menu.Items.Add(item);
         }
 
-        var delete = new MenuItem { Header = UiLanguage.Get("Delete from history"), InputGesture = new KeyGesture(Key.Delete) };
+        var delete = UiChrome.MenuAction("Delete from history", new KeyGesture(Key.Delete));
         delete.Click += (_, _) =>
         {
             if (target is { } entry)

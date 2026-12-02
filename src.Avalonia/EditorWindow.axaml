@@ -3,26 +3,13 @@
         xmlns:local="using:SnipIt.Desktop"
         x:Class="SnipIt.Desktop.EditorWindow"
         Title="SnipIt"
-        Width="1000" Height="700" MinWidth="640" MinHeight="420"
+        Width="1100" Height="740" MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterScreen"
         Foreground="{DynamicResource SnipTextBrush}" FontSize="13">
-  <Window.Resources>
-    <StreamGeometry x:Key="CaptureIcon">M 7,3 L 3,3 3,7 M 13,3 L 17,3 17,7 M 3,13 L 3,17 7,17 M 13,17 L 17,17 17,13 M 10,7 L 10,13 M 7,10 L 13,10</StreamGeometry>
-    <StreamGeometry x:Key="ChevronIcon">M 4,7 L 10,13 16,7</StreamGeometry>
-    <StreamGeometry x:Key="OpenIcon">M 2,6 L 2,16 16,16 18,8 9,8 7,5 3,5 Z</StreamGeometry>
-    <StreamGeometry x:Key="CropIcon">M 6,2 L 6,14 18,14 M 2,6 L 14,6 14,18</StreamGeometry>
-    <StreamGeometry x:Key="RectangleIcon">M 3,5 L 17,5 17,15 3,15 Z</StreamGeometry>
-    <StreamGeometry x:Key="ArrowIcon">M 3,17 L 17,3 M 9,3 L 17,3 17,11</StreamGeometry>
-    <StreamGeometry x:Key="PencilIcon">M 3,17 L 4,12 13,3 17,7 8,16 3,17 M 11,5 L 15,9</StreamGeometry>
-    <StreamGeometry x:Key="UndoIcon">M 8,4 L 3,9 8,14 M 3,9 L 12,9 C 16,9 17,12 17,16</StreamGeometry>
-    <StreamGeometry x:Key="RedoIcon">M 12,4 L 17,9 12,14 M 17,9 L 8,9 C 4,9 3,12 3,16</StreamGeometry>
-    <StreamGeometry x:Key="CopyIcon">M 6,6 L 16,6 16,17 6,17 Z M 3,13 L 3,3 12,3</StreamGeometry>
-    <StreamGeometry x:Key="SaveIcon">M 10,3 L 10,13 M 6,9 L 10,13 14,9 M 3,14 L 3,17 17,17 17,14</StreamGeometry>
-  </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.action, ToggleButton.action">
-      <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
@@ -37,62 +24,49 @@
       <Setter Property="Foreground" Value="{DynamicResource SnipControlHoverTextBrush}" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{DynamicResource SnipAccentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentBrush}" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource SnipEditorAccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipEditorAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipEditorOnAccentBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SnipAccentHoverBrush}" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource SnipEditorAccentHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipEditorOnAccentBrush}" />
     </Style>
     <Style Selector="ToggleButton.tool">
-      <Setter Property="MinHeight" Value="46" />
-      <Setter Property="Padding" Value="8,5" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.historyToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentOutlineBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Window.compact ToggleButton.tool">
-      <Setter Property="MinHeight" Value="37" />
-      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Width" Value="30" />
     </Style>
-    <Style Selector="Window.compact TextBlock.toolHint">
+    <Style Selector="Window.compact TextBlock.toolHint, Window.compact TextBlock.toolOptionLabel">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="Border.toolOptions">
-      <Setter Property="Margin" Value="12,4,12,12" />
-      <Setter Property="Padding" Value="10" />
+    <Style Selector="Border.editorBar">
+      <Setter Property="Background" Value="{DynamicResource SnipEditorRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BoxShadow" Value="{DynamicResource SnipEditorShadow}" />
     </Style>
-    <Style Selector="Window.compact Border.toolOptions">
-      <Setter Property="Margin" Value="12,4,12,8" />
-      <Setter Property="Padding" Value="8" />
-    </Style>
-    <Style Selector="StackPanel.toolRail">
-      <Setter Property="Margin" Value="12,17" />
-    </Style>
-    <Style Selector="Window.compact StackPanel.toolRail">
-      <Setter Property="Margin" Value="12,9" />
+    <Style Selector="Button.toolHistory">
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="8,3" />
     </Style>
     <Style Selector="Button.action:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.action:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource SnipDisabledTextBrush}" />
-    </Style>
-    <Style Selector="Border.toolTile">
-      <Setter Property="Width" Value="30" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
-    </Style>
-    <Style Selector="ToggleButton:disabled Border.toolTile">
-      <Setter Property="Opacity" Value="0.55" />
     </Style>
     <Style Selector="ToggleButton.swatch">
       <Setter Property="Width" Value="23" />
@@ -118,38 +92,13 @@
       <Setter Property="StrokeJoin" Value="Round" />
     </Style>
     <Style Selector="Button.primary Path.lineIcon">
-      <Setter Property="Stroke" Value="White" />
+      <Setter Property="Stroke" Value="{DynamicResource SnipEditorOnAccentBrush}" />
     </Style>
     <Style Selector="ToggleButton.tool:checked Path.lineIcon">
       <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Button:disabled Path.lineIcon, ToggleButton:disabled Path.lineIcon">
       <Setter Property="Stroke" Value="{DynamicResource SnipDisabledTextBrush}" />
-    </Style>
-    <Style Selector="Path.lineIcon.cropGlyph">
-      <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
-    </Style>
-    <Style Selector="Path.lineIcon.rectangleGlyph">
-      <Setter Property="Stroke" Value="{DynamicResource SnipDangerBrush}" />
-    </Style>
-    <Style Selector="Path.lineIcon.pencilGlyph">
-      <Setter Property="Stroke" Value="{DynamicResource SnipVioletBrush}" />
-    </Style>
-    <Style Selector="Border.keyBadge">
-      <Setter Property="Background" Value="{DynamicResource SnipBadgeBrush}" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Padding" Value="6,1" />
-      <Setter Property="MinWidth" Value="20" />
-    </Style>
-    <Style Selector="Border.keyBadge > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource SnipMutedBrush}" />
-      <Setter Property="TextAlignment" Value="Center" />
-    </Style>
-    <Style Selector="ToggleButton.tool:checked Border.keyBadge">
-      <Setter Property="Background" Value="{DynamicResource SnipSelectedInsetBrush}" />
-    </Style>
-    <Style Selector="ToggleButton:disabled Border.keyBadge">
-      <Setter Property="Opacity" Value="0.55" />
     </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource SnipMutedBrush}" />
@@ -160,59 +109,132 @@
     <Style Selector="Window.narrow Border.historyRail">
       <Setter Property="Width" Value="190" />
     </Style>
+    <Style Selector="Border.modeSegment">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Background" Value="{DynamicResource SnipEditorSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="Button.segmentAction">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.segmentAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SnipControlHoverBrush}" />
+    </Style>
+    <Style Selector="Button.segmentAction.defaultCapture /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+    </Style>
+    <Style Selector="Button.segmentAction.defaultCapture Path.lineIcon">
+      <Setter Property="Stroke" Value="{DynamicResource SnipEditorAccentBrush}" />
+    </Style>
+    <Style Selector="Button.headerAction">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.headerAction Path.lineIcon, TextBlock.headerLabel">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Window.tight TextBlock.headerLabel">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Window.tight Button.headerAction">
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <Style Selector="Border.toolSeparator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Margin" Value="4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SnipDividerBrush}" />
+    </Style>
+    <Style Selector="Window.narrow Border.toolSeparator">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.modeCard">
+      <Setter Property="Width" Value="148" />
+      <Setter Property="Height" Value="122" />
+      <Setter Property="Padding" Value="12,18,12,8" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SnipEditorRaisedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipTextBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Window.narrow Button.modeCard">
+      <Setter Property="Width" Value="124" />
+      <Setter Property="Height" Value="108" />
+      <Setter Property="Padding" Value="8,12,8,6" />
+    </Style>
+    <Style Selector="Button.modeCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SnipEditorRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipEditorAccentBrush}" />
+    </Style>
+    <Style Selector="Path.modeIcon">
+      <Setter Property="Stroke" Value="{DynamicResource SnipEditorAccentBrush}" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
-    <Border Padding="16,12" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <StackPanel Orientation="Horizontal" Spacing="3">
-            <Button x:Name="CaptureButton" Classes="action primary" AutomationProperties.Name="Capture">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Path Classes="lineIcon" Data="{StaticResource CaptureIcon}" />
-                <TextBlock Text="Capture" />
-              </StackPanel>
-            </Button>
-            <Button x:Name="CaptureModesButton" Classes="action" Padding="7,6" AutomationProperties.Name="Capture modes"
-                    ToolTip.Tip="Capture modes">
-              <Button.Flyout>
-                <MenuFlyout>
-                  <MenuItem x:Name="RegionModeItem" Header="Select area" InputGesture="Ctrl+Shift+C" />
-                  <MenuItem x:Name="PinCaptureModeItem" Header="Capture and pin" />
-                  <MenuItem x:Name="DesktopModeItem" Header="Full screen" InputGesture="PrintScreen" />
-                  <MenuItem x:Name="WindowModeItem" Header="Active window" InputGesture="Alt+PrintScreen" />
-                  <MenuItem x:Name="GifModeItem" Header="Record GIF" InputGesture="Ctrl+Shift+G" />
-                  <MenuItem x:Name="ScrollingModeItem" Header="Scrolling capture" />
-                </MenuFlyout>
-              </Button.Flyout>
-              <Path Classes="lineIcon" Width="12" Height="12" Data="{StaticResource ChevronIcon}" />
-            </Button>
-          </StackPanel>
-          <Button x:Name="OpenButton" Classes="action" AutomationProperties.Name="Open image">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Path Classes="lineIcon" Data="{StaticResource OpenIcon}" />
-              <TextBlock Text="Open image" />
+    <Border Height="53" Padding="12,0" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,0,0,1"
+            Background="{DynamicResource SnipEditorSurfaceBrush}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="CaptureButton" Classes="action primary headerAction" AutomationProperties.Name="Capture">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="lineIcon" Data="{StaticResource CaptureIcon}" />
+              <TextBlock Text="Capture" Classes="headerLabel" />
             </StackPanel>
           </Button>
+          <Border Classes="modeSegment">
+            <StackPanel Orientation="Horizontal" Spacing="1">
+              <StackPanel x:Name="HeaderModes" Orientation="Horizontal" Spacing="1" />
+              <Button x:Name="CaptureModesButton" Classes="segmentAction" Padding="5,0" AutomationProperties.Name="Capture modes"
+                      ToolTip.Tip="Capture modes">
+                <Button.Flyout>
+                  <MenuFlyout>
+                    <MenuItem x:Name="RegionModeItem" Header="Select area" InputGesture="Ctrl+Shift+C" />
+                    <MenuItem x:Name="PinCaptureModeItem" Header="Capture and pin" />
+                    <MenuItem x:Name="DesktopModeItem" Header="Full screen" InputGesture="PrintScreen" />
+                    <MenuItem x:Name="WindowModeItem" Header="Active window" InputGesture="Alt+PrintScreen" />
+                    <MenuItem x:Name="GifModeItem" Header="Record GIF" InputGesture="Ctrl+Shift+G" />
+                    <MenuItem x:Name="ScrollingModeItem" Header="Scrolling capture" />
+                  </MenuFlyout>
+                </Button.Flyout>
+                <Path Classes="lineIcon" Width="12" Height="12" Data="{StaticResource ChevronIcon}" />
+              </Button>
+            </StackPanel>
+          </Border>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button x:Name="CopyButton" Classes="action" AutomationProperties.Name="Copy">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="CopyButton" Classes="action primary headerAction" AutomationProperties.Name="Copy">
+            <StackPanel Orientation="Horizontal" Spacing="7">
               <Path Classes="lineIcon" Data="{StaticResource CopyIcon}" />
-              <TextBlock Text="Copy" />
+              <TextBlock Text="Copy" Classes="headerLabel" />
             </StackPanel>
           </Button>
-          <Button x:Name="SaveButton" Classes="action" AutomationProperties.Name="Save">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="SaveButton" Classes="action headerAction" AutomationProperties.Name="Save">
+            <StackPanel Orientation="Horizontal" Spacing="7">
               <Path Classes="lineIcon" Data="{StaticResource SaveIcon}" />
-              <TextBlock Text="Save" />
+              <TextBlock Text="Save" Classes="headerLabel" />
             </StackPanel>
           </Button>
-          <Button x:Name="MoreButton" Classes="action" Width="38" Padding="5,6" AutomationProperties.Name="More actions"
-                  ToolTip.Tip="More actions">
+          <Button x:Name="MoreButton" Classes="action headerAction" AutomationProperties.Name="Share" ToolTip.Tip="Share and more actions">
             <Button.Flyout>
-              <MenuFlyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem x:Name="OpenItem" Header="Open image" />
                 <MenuItem x:Name="PasteItem" Header="Paste image" InputGesture="Ctrl+V" />
                 <MenuItem x:Name="OcrItem" Header="Recognize text (OCR)" />
                 <MenuItem x:Name="PinImageItem" Header="Pin image" />
@@ -221,168 +243,124 @@
                 <MenuItem x:Name="HistoryItem" Header="Capture history" />
                 <MenuItem x:Name="FitItem" Header="Fit image to window" />
                 <MenuItem x:Name="ActualSizeItem" Header="Actual size (100%)" />
-                <MenuItem x:Name="SettingsItem" Header="Settings" />
                 <MenuItem x:Name="ShortcutsItem" Header="Keyboard shortcuts" />
                 <MenuItem x:Name="UpdatesItem" Header="Check for updates" />
               </MenuFlyout>
             </Button.Flyout>
-            <StackPanel Orientation="Horizontal" Spacing="3" IsHitTestVisible="False">
-              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
-              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
-              <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource SnipIconBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="lineIcon" Data="{StaticResource ShareIcon}" />
+              <TextBlock Text="Share" Classes="headerLabel" />
+              <Path Classes="lineIcon" Width="9" Height="9" Data="{StaticResource ChevronIcon}" />
             </StackPanel>
+          </Button>
+          <ToggleButton x:Name="HistoryToggleButton" Classes="action historyToggle" Width="34" Padding="0" IsChecked="True"
+                        AutomationProperties.Name="Show or hide capture history" ToolTip.Tip="Show or hide capture history">
+            <Path Classes="lineIcon" Data="{StaticResource HistoryIcon}" />
+          </ToggleButton>
+          <Button x:Name="SettingsButton" Classes="action" Width="34" Padding="0" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+            <Path Classes="lineIcon" Data="{StaticResource SettingsIcon}" />
           </Button>
         </StackPanel>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="188,*,Auto">
-      <Border x:Name="EditRail" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="*,Auto,Auto">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="4" Classes="toolRail">
-            <TextBlock Text="Edit" FontWeight="SemiBold" Margin="8,0,0,8" Classes="muted" />
-            <ToggleButton x:Name="CropButton" Classes="action tool" AutomationProperties.Name="Crop">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile">
-                  <Path Classes="lineIcon cropGlyph" Data="{StaticResource CropIcon}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="Crop" VerticalAlignment="Center" />
-              </StackPanel>
-            </ToggleButton>
-            <ToggleButton x:Name="RectangleButton" Classes="action tool" AutomationProperties.Name="Rectangle">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile" Background="{DynamicResource SnipTintRoseBrush}">
-                  <Path Classes="lineIcon rectangleGlyph" Data="{StaticResource RectangleIcon}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="Rectangle" VerticalAlignment="Center" />
-              </StackPanel>
-            </ToggleButton>
-            <ToggleButton x:Name="ArrowButton" Classes="action tool" AutomationProperties.Name="Arrow">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile">
-                  <Path Classes="lineIcon cropGlyph" Data="{StaticResource ArrowIcon}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="Arrow" VerticalAlignment="Center" />
-              </StackPanel>
-            </ToggleButton>
-            <ToggleButton x:Name="PencilButton" Classes="action tool" AutomationProperties.Name="Freehand">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="toolTile" Background="{DynamicResource SnipTintVioletBrush}">
-                  <Path Classes="lineIcon pencilGlyph" Data="{StaticResource PencilIcon}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="Freehand" VerticalAlignment="Center" />
-              </StackPanel>
-            </ToggleButton>
-            <StackPanel x:Name="ExtraTools" Spacing="4" />
-          </StackPanel>
-          </ScrollViewer>
-          <Border x:Name="ToolOptions" Grid.Row="1" Classes="toolOptions" IsVisible="False"
-                    Background="{DynamicResource SnipToolPanelBrush}" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="1" CornerRadius="12">
-              <StackPanel Spacing="8">
-                <TextBlock x:Name="ToolHint" Classes="muted toolHint" TextWrapping="Wrap" />
-                <StackPanel x:Name="ColorOptions" Spacing="5" IsVisible="False">
-                  <TextBlock Text="Color" Classes="muted" />
-                  <WrapPanel x:Name="ColorPalette" ItemSpacing="0" LineSpacing="3" />
-                </StackPanel>
-                <StackPanel x:Name="WidthOptions" Spacing="4" IsVisible="False">
-                  <TextBlock Text="Width (px)" Classes="muted" />
-                  <ComboBox x:Name="StrokeWidthPicker" HorizontalAlignment="Stretch" MaxDropDownHeight="360"
-                            AutomationProperties.Name="Width (px)">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="local:StrokeWidthOption">
-                        <Grid ColumnDefinitions="22,*" ColumnSpacing="8" MinHeight="21">
-                          <TextBlock Text="{Binding Pixels}" VerticalAlignment="Center" />
-                          <Border Grid.Column="1" Height="{Binding PreviewThickness}" Width="45"
-                                  VerticalAlignment="Center" Background="{DynamicResource SnipAccentTextBrush}" CornerRadius="8" />
-                        </Grid>
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
-                </StackPanel>
-                <StackPanel x:Name="TextOptions" Spacing="5" IsVisible="False">
-                  <ComboBox x:Name="TextFontPicker" HorizontalAlignment="Stretch"
-                            PlaceholderText="System font" AutomationProperties.Name="Font" />
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                    <TextBlock Text="Size (px)" Classes="muted" VerticalAlignment="Center" />
-                    <ComboBox x:Name="TextSizePicker" Grid.Column="1" Width="70" HorizontalAlignment="Right"
-                              AutomationProperties.Name="Size (px)" />
-                  </Grid>
-                  <StackPanel Orientation="Horizontal" Spacing="4">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+      <Border Background="{DynamicResource SnipEditorCanvasBrush}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel x:Name="EditToolbar" IsVisible="False" Margin="10,10,10,4" Spacing="6">
+            <Border Classes="editorBar" HorizontalAlignment="Center" Padding="4">
+              <WrapPanel x:Name="EditTools" HorizontalAlignment="Center" ItemSpacing="3" LineSpacing="4"
+                         AutomationProperties.Name="Edit">
+                <Border Classes="toolSeparator" />
+                <Button x:Name="UndoButton" Classes="action toolHistory" AutomationProperties.Name="Undo">
+                  <Path Classes="lineIcon" Data="{StaticResource UndoIcon}" />
+                </Button>
+                <Button x:Name="RedoButton" Classes="action toolHistory" AutomationProperties.Name="Redo">
+                  <Path Classes="lineIcon" Data="{StaticResource RedoIcon}" />
+                </Button>
+              </WrapPanel>
+            </Border>
+            <Border x:Name="ToolOptions" Classes="editorBar" IsVisible="False"
+                    Padding="8,6" HorizontalAlignment="Center">
+              <StackPanel Spacing="4">
+                <WrapPanel ItemSpacing="8" LineSpacing="4" HorizontalAlignment="Center">
+                  <StackPanel x:Name="ColorOptions" Orientation="Horizontal" Spacing="4" IsVisible="False" VerticalAlignment="Center">
+                    <TextBlock Text="Color" Classes="muted toolOptionLabel" VerticalAlignment="Center" />
+                    <WrapPanel x:Name="ColorPalette" ItemSpacing="0" LineSpacing="3" />
+                  </StackPanel>
+                  <StackPanel x:Name="WidthOptions" Orientation="Horizontal" Spacing="6" IsVisible="False" VerticalAlignment="Center">
+                    <TextBlock Text="Width (px)" Classes="muted toolOptionLabel" VerticalAlignment="Center" />
+                    <ComboBox x:Name="StrokeWidthPicker" MinWidth="108" MaxDropDownHeight="360"
+                              AutomationProperties.Name="Width (px)">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:StrokeWidthOption">
+                          <Grid ColumnDefinitions="22,*" ColumnSpacing="8" MinHeight="21">
+                            <TextBlock Text="{Binding Pixels}" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Height="{Binding PreviewThickness}" Width="45"
+                                    VerticalAlignment="Center" Background="{DynamicResource SnipAccentTextBrush}" CornerRadius="8" />
+                          </Grid>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <WrapPanel x:Name="TextOptions" ItemSpacing="5" LineSpacing="4" IsVisible="False" VerticalAlignment="Center">
+                    <ComboBox x:Name="TextFontPicker" Width="126" PlaceholderText="System font" AutomationProperties.Name="Font" />
+                    <ComboBox x:Name="TextSizePicker" Width="66" AutomationProperties.Name="Size (px)" ToolTip.Tip="Size (px)" />
                     <ToggleButton x:Name="TextBoldButton" Width="32" HorizontalContentAlignment="Center"
                                   Content="B" FontWeight="Bold" AutomationProperties.Name="Bold" ToolTip.Tip="Bold" />
                     <ToggleButton x:Name="TextItalicButton" Width="32" HorizontalContentAlignment="Center"
                                   Content="I" FontStyle="Italic" AutomationProperties.Name="Italic" ToolTip.Tip="Italic" />
-                  </StackPanel>
-                </StackPanel>
-                <Button x:Name="ApplyCropButton" Classes="action primary" Content="Apply crop"
-                        HorizontalAlignment="Stretch" IsVisible="False" />
-                <Button x:Name="CancelToolButton" Classes="action" Content="Done"
-                        HorizontalAlignment="Stretch" />
+                  </WrapPanel>
+                  <Button x:Name="ApplyCropButton" Classes="action primary toolHistory" Content="Apply crop" IsVisible="False" />
+                  <Button x:Name="CancelToolButton" Classes="action toolHistory" Content="Done" />
+                  <TextBlock x:Name="ToolHint" Classes="muted toolHint" TextWrapping="Wrap" MaxWidth="320"
+                             VerticalAlignment="Center" />
+                </WrapPanel>
               </StackPanel>
-          </Border>
-          <Border Grid.Row="2" Padding="12,7" BorderBrush="{DynamicResource SnipDividerBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
-              <Button x:Name="UndoButton" Classes="action" AutomationProperties.Name="Undo" HorizontalAlignment="Stretch">
-                <Path Classes="lineIcon" Data="{StaticResource UndoIcon}" />
-              </Button>
-              <Button x:Name="RedoButton" Grid.Column="1" Classes="action" AutomationProperties.Name="Redo"
-                      HorizontalAlignment="Stretch">
-                <Path Classes="lineIcon" Data="{StaticResource RedoIcon}" />
-              </Button>
-            </Grid>
-          </Border>
-        </Grid>
-      </Border>
-
-      <Border Grid.Column="1" Background="{DynamicResource SnipCanvasBrush}">
-        <Grid RowDefinitions="*,Auto">
-          <local:EditorSurface x:Name="Surface" Focusable="True" ClipToBounds="True" />
+            </Border>
+          </StackPanel>
+          <local:EditorSurface x:Name="Surface" Grid.Row="1" Focusable="True" ClipToBounds="True" />
           <!-- The box previews an annotation in its ink colour on the image, so it looks the same in every theme. -->
-          <ThemeVariantScope RequestedThemeVariant="Light">
+          <ThemeVariantScope Grid.Row="1" RequestedThemeVariant="Light">
             <Canvas x:Name="InlineTextLayer" IsVisible="False" ClipToBounds="True">
               <TextBox x:Name="InlineTextInput" PlaceholderText="Enter text" AutomationProperties.Name="Enter text"
                        Background="#F9FBFE" BorderBrush="#3182F6" BorderThickness="1.5" CornerRadius="4"
                        Padding="4,3" MinHeight="0" />
             </Canvas>
           </ThemeVariantScope>
-          <Grid x:Name="EmptyState" IsHitTestVisible="False" Background="{DynamicResource SnipEmptyBackdropBrush}">
-            <Border Background="{DynamicResource SnipPopupBrush}" BorderBrush="{DynamicResource SnipEmptyCardBorderBrush}"
-                    BorderThickness="1" CornerRadius="22"
-                    BoxShadow="0 10 34 0 #1A416BA2" Padding="18,25" Margin="16" MaxWidth="326"
-                    HorizontalAlignment="Stretch" VerticalAlignment="Center">
-              <StackPanel Spacing="10">
-                <Border Width="68" Height="68" CornerRadius="18" Background="{DynamicResource SnipBrandTileBrush}"
-                        HorizontalAlignment="Center">
-                  <Image Source="avares://SnipIt-Avalonia/Assets/brand-icon.png" Width="46" Height="46"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="Capture your screen" FontSize="23" FontWeight="SemiBold" TextAlignment="Center"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="Open an image to edit, or use the shortcut." Classes="muted"
-                           TextWrapping="Wrap" TextAlignment="Center" />
-                <Border x:Name="ShortcutBadge" Background="{DynamicResource SnipAccentWashBrush}" CornerRadius="8" Padding="9,4"
-                        HorizontalAlignment="Center">
-                  <TextBlock x:Name="CaptureShortcutLabel" Foreground="{DynamicResource SnipAccentTextBrush}" FontWeight="SemiBold" />
-                </Border>
+          <Grid x:Name="EmptyState" Grid.Row="1" Background="{DynamicResource SnipEmptyBackdropBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="22" Margin="20,26,20,24" MaxWidth="820" HorizontalAlignment="Center">
+                <StackPanel Spacing="8">
+                  <Border Width="60" Height="60" CornerRadius="16" Background="{DynamicResource SnipAccentWashBrush}"
+                          HorizontalAlignment="Center">
+                    <Image Source="avares://SnipIt-Avalonia/Assets/brand-icon.png" Width="40" Height="40"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Text="Capture your screen" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                  <TextBlock Text="Pick a capture mode, or open an image to edit." Classes="muted" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+                <WrapPanel x:Name="HomeModes" HorizontalAlignment="Center" ItemSpacing="12" LineSpacing="12" />
+                <Button x:Name="HomeOpenButton" Classes="action" HorizontalAlignment="Center" AutomationProperties.Name="Open image">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="lineIcon" Data="{StaticResource OpenIcon}" />
+                    <TextBlock Text="Open image" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
-            </Border>
+            </ScrollViewer>
           </Grid>
-          <Border x:Name="CanvasStatus" IsVisible="False" IsHitTestVisible="False" Margin="12,8"
+          <Border x:Name="CanvasStatus" Grid.Row="1" IsVisible="False" IsHitTestVisible="False" Margin="12,8"
                   HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="380" Padding="9,5"
-                  Background="{DynamicResource SnipRaisedBrush}" BorderBrush="{DynamicResource SnipDividerBrush}"
+                  Background="{DynamicResource SnipEditorRaisedBrush}" BorderBrush="{DynamicResource SnipDividerBrush}"
                   BorderThickness="1" CornerRadius="7">
             <StackPanel Spacing="3">
               <TextBlock x:Name="StatusText" TextWrapping="Wrap" IsVisible="False" />
               <TextBlock x:Name="ShortcutStatus" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
             </StackPanel>
           </Border>
-          <Border x:Name="ZoomBar" Grid.Row="1" IsVisible="False" Padding="6,4" Margin="6,0,6,8"
-                  HorizontalAlignment="Center" Background="{DynamicResource SnipRaisedBrush}" CornerRadius="9">
+          <Border x:Name="ZoomBar" Grid.Row="2" IsVisible="False" Padding="6,4" Margin="6,0,6,8"
+                  HorizontalAlignment="Center" Background="{DynamicResource SnipEditorRaisedBrush}" CornerRadius="9">
             <WrapPanel Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Button x:Name="ZoomOutButton" Classes="action" Content="−" MinHeight="30" Padding="5,3" Width="26"
@@ -404,7 +382,7 @@
           </Border>
         </Grid>
       </Border>
-      <Border x:Name="HistoryRail" Grid.Column="2" Classes="historyRail" BorderThickness="1,0,0,0"
+      <Border x:Name="HistoryRail" Grid.Column="1" Classes="historyRail" BorderThickness="1,0,0,0"
               BorderBrush="{DynamicResource SnipDividerBrush}" Background="{DynamicResource SnipWindowBrush}">
         <local:CaptureHistoryPanel x:Name="HistoryPanel" />
       </Border>

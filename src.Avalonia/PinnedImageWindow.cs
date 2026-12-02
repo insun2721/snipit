@@ -85,6 +85,8 @@ internal sealed class PinnedImageWindow : Window
         var copyButton = ToolButton(UiLanguage.Get("Copy"), "Copy", () => _ = CopyAsync(), commandLabel + "C");
         var more = ToolButton("⋯", "More actions");
         var close = ToolButton("×", "Close pinned image", Close, "Esc");
+        copyButton.Content = UiChrome.Icon("CopyIcon");
+        close.Content = UiChrome.Icon("CloseIcon");
 
         // The toolbar's menu and the image's right-click menu offer the same actions as the editor and history.
         var options = new MenuFlyout();
@@ -93,7 +95,7 @@ internal sealed class PinnedImageWindow : Window
         {
             foreach (var items in contextOnly ? [context.Items] : new[] { options.Items, context.Items })
             {
-                var item = new MenuItem { Header = UiLanguage.Get(label), InputGesture = gesture };
+                var item = UiChrome.MenuAction(label, gesture);
                 item.Click += async (_, _) => await PerformAsync(action);
                 items.Add(item);
             }
@@ -194,9 +196,8 @@ internal sealed class PinnedImageWindow : Window
             args.Handled = true;
         };
         message.VerticalAlignment = VerticalAlignment.Bottom;
-        toolsBar = new Border { [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"), Padding = new Thickness(8, 4),
-            Child = toolbar, [!Border.BorderBrushProperty] = Palette.Brush("SnipPopupBorderBrush"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6), MinWidth = ToolbarWidth };
+        toolsBar = new Border { Classes = { "secondaryPanel" }, Padding = new Thickness(8, 4),
+            Child = toolbar, MinWidth = ToolbarWidth };
         toolsPopup = new Popup { PlacementTarget = body, Placement = PlacementMode.TopEdgeAlignedLeft,
             ShouldUseOverlayLayer = false, IsLightDismissEnabled = false, Topmost = true, Child = toolsBar };
         resizeHandles = new Grid { IsVisible = false };
@@ -239,9 +240,9 @@ internal sealed class PinnedImageWindow : Window
 
     private static Button ToolButton(string content, string label, Action? click = null, string? shortcut = null)
     {
-        var button = new Button { Content = content, MinWidth = 30, Height = 30, Padding = new Thickness(6, 3),
-            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            [!BackgroundProperty] = Palette.Brush("SnipToolButtonBrush"), CornerRadius = new CornerRadius(5) };
+        var button = new Button { Content = content, Classes = { "dialogAction" }, MinWidth = 30, Height = 32,
+            Padding = new Thickness(6, 3), HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(button, UiLanguage.Get(label));
         ToolTip.SetTip(button, shortcut is null ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})");
         if (click is not null)

@@ -67,10 +67,10 @@ internal sealed partial class EditorWindow
         var notes = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
             Text = $"SnipIt {release.Tag}\n\n{release.Notes}" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var download = new Button { Content = "Download and verify" };
+        var download = new Button { Content = "Download and verify", Classes = { "dialogAction" } };
         var bundled = OperatingSystem.IsWindows() ? UpdateInstaller.CanInstall : PortableUpdateInstaller.CanInstall;
-        var install = new Button { Content = "Install and restart", IsVisible = bundled, IsEnabled = false };
-        var dialog = new Window { Title = UiLanguage.Get("SnipIt update"), Width = 580, Height = 410,
+        var install = new Button { Content = "Install and restart", Classes = { "dialogAction", "primary" }, IsVisible = bundled, IsEnabled = false };
+        var dialog = new Window { Title = UiLanguage.Get("SnipIt update"), Classes = { "secondary" }, Width = 580, Height = 410,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { download, install } };
         var layout = new Grid { Margin = new Thickness(16), RowSpacing = 8,
