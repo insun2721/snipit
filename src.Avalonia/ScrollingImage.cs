@@ -11,10 +11,14 @@ internal sealed class ScrollingImage : IDisposable
     private readonly int width;
     private readonly int height;
     private readonly int maximumHeight;
+    private readonly int edge;
+    private SKBitmap? lastEdge;
     private Samples previous;
     internal int Height { get; private set; }
 
-    internal ScrollingImage(byte[] first)
+    // edge: bottom rows of the view that a window's rounded corners cut into. They are joined from above that
+    // band and only the final frame supplies it, so the corners show once at the end instead of at every seam.
+    internal ScrollingImage(byte[] first, int edge = 0)
     {
         using var bitmap = Decode(first);
         width = bitmap.Width;
@@ -22,8 +26,10 @@ internal sealed class ScrollingImage : IDisposable
         if (width < 32 || height < 48)
             throw new InvalidOperationException("Select a scrolling area at least 32 × 48 pixels.");
         maximumHeight = Math.Max(height, Math.Min(24000, 36_000_000 / width));
+        this.edge = Math.Clamp(edge, 0, height / 4);
         previous = ReadSamples(bitmap);
-        AppendStrip(bitmap, height);
+        AppendStrip(bitmap, height - this.edge);
+        KeepEdge(bitmap, height - this.edge);
     }
 
     internal ScrollFrame Add(byte[] data)
@@ -58,7 +64,10 @@ internal sealed class ScrollingImage : IDisposable
 
         var added = Math.Min(best, maximumHeight - Height);
         if (added > 0)
-            AppendStrip(frame, added, height - best);
+        {
+            AppendStrip(frame, added, height - edge - best);
+            KeepEdge(frame, height - edge - best + added);
+        }
         previous = next;
         return Height >= maximumHeight ? ScrollFrame.Limit : ScrollFrame.Appended;
     }
@@ -122,13 +131,25 @@ internal sealed class ScrollingImage : IDisposable
         Height += count;
     }
 
+    private void KeepEdge(SKBitmap source, int top)
+    {
+        if (edge == 0)
+            return;
+        Height -= lastEdge?.Height ?? 0;
+        lastEdge?.Dispose();
+        lastEdge = new SKBitmap(width, edge, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using (var canvas = new SKCanvas(lastEdge))
+            canvas.DrawBitmap(source, SKRect.Create(0, top, width, edge), SKRect.Create(0, 0, width, edge));
+        Height += edge;
+    }
+
     internal byte[] Export()
     {
         using var bitmap = new SKBitmap(width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using (var canvas = new SKCanvas(bitmap))
         {
             var top = 0;
-            foreach (var strip in strips)
+            foreach (var strip in lastEdge is null ? strips : strips.Append(lastEdge))
             {
                 canvas.DrawBitmap(strip, 0, top);
                 top += strip.Height;
@@ -145,5 +166,6 @@ internal sealed class ScrollingImage : IDisposable
     {
         foreach (var strip in strips)
             strip.Dispose();
+        lastEdge?.Dispose();
     }
 }

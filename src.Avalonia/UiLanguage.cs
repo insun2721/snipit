@@ -56,7 +56,7 @@ internal static class UiLanguage
         ["Drag to select · Esc opens editor"] = "드래그해 영역 선택 · Esc는 편집창 열기",
         ["Drag to select · Esc cancels"] = "드래그해 영역 선택 · Esc는 취소",
         ["Point at a window and click to capture it · Esc cancels"] = "캡처할 창에 마우스를 올리고 클릭 · Esc는 취소",
-        ["Drag over the part of the page that scrolls · Esc cancels"] = "스크롤되는 부분만 드래그해 선택 · Esc는 취소",
+        ["Click the page to capture while it scrolls · Esc cancels"] = "스크롤하며 캡처할 페이지를 클릭 · Esc는 취소",
         ["Could not bring the selected window to the front."] = "선택한 창을 앞으로 가져오지 못했습니다.",
         ["GIF recording area"] = "GIF 녹화 영역", ["Start recording"] = "녹화 시작",
         ["GIF preview"] = "GIF 미리보기",
@@ -80,11 +80,18 @@ internal static class UiLanguage
         ["Could not open the history folder."] = "캡처 기록 폴더를 열 수 없습니다.",
         ["Select capture"] = "캡처 선택", ["Delete this capture"] = "이 캡처 삭제",
         ["Select all"] = "전체 선택", ["Deselect all"] = "전체 해제",
-        ["Scrolling capture"] = "스크롤 캡처", ["Auto scroll"] = "자동 스크롤",
-        ["Pause"] = "일시 정지", ["Finish"] = "완료", ["Scroll down in the area"] = "선택 영역에서 아래로 스크롤",
-        ["Scroll down in the area, then click Finish"] = "선택 영역을 아래로 스크롤한 뒤 완료를 누르세요",
-        ["Scrolling stopped"] = "스크롤이 멈췄습니다", ["Scroll down more slowly"] = "조금 더 천천히 스크롤하세요",
-        ["Image size limit reached"] = "이미지 크기 한도에 도달했습니다",
+        ["Scrolling capture"] = "스크롤 캡처", ["Finish"] = "완료",
+        ["Scrolling and capturing · Esc keeps what is captured"] = "스크롤하며 캡처 중 · Esc를 누르면 여기까지 저장",
+        ["{0} × {1} px · Esc keeps what is captured"] = "{0} × {1} px · Esc를 누르면 여기까지 저장",
+        ["Release the shortcut keys to start scrolling"] = "단축키에서 손을 떼면 스크롤을 시작합니다",
+        ["Point at a page or list in another window that scrolls, then start the scrolling capture again."] =
+            "다른 창의 스크롤되는 페이지나 목록 위에 포인터를 올린 뒤 스크롤 캡처를 다시 시작하세요.",
+        ["The content under the pointer did not scroll. Point at a page or list that scrolls and try again."] =
+            "포인터 아래 내용이 스크롤되지 않았습니다. 스크롤되는 페이지나 목록 위에서 다시 시도하세요.",
+        ["The window under the pointer changed before anything was captured."] =
+            "캡처를 시작하기 전에 포인터 아래 창이 바뀌었습니다.",
+        ["The content under the pointer changed too much while it scrolled to be joined."] =
+            "스크롤되는 동안 내용이 너무 많이 바뀌어 이어 붙이지 못했습니다.",
         ["Currently open"] = "현재 열려 있음", ["Delete from history"] = "기록에서 삭제",
         ["Zoom out"] = "축소", ["Zoom in"] = "확대", ["Current zoom"] = "현재 배율", ["Fit"] = "맞춤",
         ["Confirm delete all"] = "전체 삭제 확인", ["No saved captures."] = "저장된 캡처가 없습니다.",

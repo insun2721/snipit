@@ -39,6 +39,10 @@ internal sealed record DesktopSnapshot(PixelRect Bounds, byte[] Png)
 
 internal readonly record struct CaptureWindow(nint Handle, PixelRect Bounds);
 
+// What a scrolling capture follows: the top-level window, where it stood, the part of it that scrolls and
+// the point the wheel is turned over.
+internal readonly record struct ScrollView(nint Root, PixelRect Frame, PixelRect Area, PixelPoint Point);
+
 [SupportedOSPlatform("windows")]
 internal static class WindowsCapture
 {
@@ -49,23 +53,152 @@ internal static class WindowsCapture
     internal static PixelPoint? PointerPosition() =>
         GetPhysicalCursorPos(out var point) ? new PixelPoint(point.X, point.Y) : null;
 
-    internal static nint ScrollTarget(PixelRect area)
+    internal static bool IsOwnWindowAt(PixelPoint point)
     {
-        var point = new NativePoint { X = area.X + area.Width / 2, Y = area.Y + area.Height / 2 };
-        var window = WindowFromPhysicalPoint(point);
-        return IsCaptureWindow(GetAncestor(window, 2), requireTitle: false) ? window : 0;
+        GetWindowThreadProcessId(WindowFromPhysicalPoint(new NativePoint { X = point.X, Y = point.Y }), out var process);
+        return process == Environment.ProcessId;
     }
 
-    internal static bool ScrollDown(nint target, PixelRect area)
+    // The content a wheel turned at this point would move: the nearest scrolling element the app describes
+    // through UI Automation, or else the whole window under the point. Null when nothing there can be captured.
+    internal static ScrollView? ScrollViewAt(PixelPoint point)
     {
-        // Resolve the point again so a moved or covered window cannot receive stray scrolling.
-        if (target == 0 || ScrollTarget(area) != target)
+        var at = new NativePoint { X = point.X, Y = point.Y };
+        var window = WindowFromPhysicalPoint(at);
+        var root = GetAncestor(window, 2);
+        if (!IsCaptureWindow(root, requireTitle: false) || TryWindowBounds(root) is not { } frame)
+            return null;
+
+        // A child window can reach beyond what its parents show of it.
+        var area = frame.Intersect(VirtualScreen());
+        for (var inner = window; inner != 0; inner = inner == root ? 0 : GetAncestor(inner, 1))
+        {
+            var origin = default(NativePoint);
+            if (!GetClientRect(inner, out var client) || !ClientToScreen(inner, ref origin))
+                return null;
+            area = area.Intersect(new PixelRect(origin.X, origin.Y, client.Right, client.Bottom));
+        }
+        // Another process answers this, so it gets its own thread and a deadline.
+        var described = Task.Run(() => AutomationScrollArea(at));
+        try
+        {
+            if (described.Wait(1200) && described.Result is { } element && element.Contains(point) &&
+                element.Intersect(area) is { Width: >= 32, Height: >= 48 } visible)
+                area = visible;
+        }
+        catch (AggregateException) { }
+        return area is { Width: >= 32, Height: >= 48 } && area.Contains(point) ? new ScrollView(root, frame, area, point) : null;
+    }
+
+    internal static void BringToFront(ScrollView view)
+    {
+        if (GetForegroundWindow() != view.Root)
+            SetForegroundWindow(view.Root);
+    }
+
+    // True while the same window still stands at the same place under the view's point.
+    internal static bool IsStillThere(ScrollView view) =>
+        GetAncestor(WindowFromPhysicalPoint(new NativePoint { X = view.Point.X, Y = view.Point.Y }), 2) == view.Root &&
+        IsCaptureWindow(view.Root, requireTitle: false) && TryWindowBounds(view.Root) == view.Frame;
+
+    // Turns the wheel over the view. Each turn checks the target first, so a closed, moved or covered window
+    // never passes the input on to something else.
+    internal static bool ScrollDown(ScrollView view, int notches, bool throughPointer)
+    {
+        if (!IsStillThere(view))
             return false;
-        var x = area.X + area.Width / 2;
-        var y = area.Y + area.Height / 2;
+        var at = new NativePoint { X = view.Point.X, Y = view.Point.Y };
+        var target = WindowFromPhysicalPoint(at);
+
         const uint mouseWheel = 0x020A;
-        const uint wheelDown = (uint)unchecked((ushort)-120) << 16;
-        return PostMessage(target, mouseWheel, wheelDown, (nint)((y & 0xffff) << 16 | (x & 0xffff)));
+        var turn = -120 * notches;
+        if (!throughPointer)
+            return PostMessage(target, mouseWheel, (uint)(turn << 16), (nint)((at.Y & 0xffff) << 16 | (at.X & 0xffff)));
+
+        // Apps that ignore posted wheel messages still follow the real wheel, which goes to the window under the pointer.
+        if (!GetPhysicalCursorPos(out var cursor) || !view.Area.Contains(new PixelPoint(cursor.X, cursor.Y)) ||
+            GetAncestor(WindowFromPhysicalPoint(cursor), 2) != view.Root)
+            return false;
+        const uint wheel = 0x0800;
+        mouse_event(wheel, 0, 0, unchecked((uint)turn), 0);
+        return true;
+    }
+
+    internal static bool EscapeDown() => GetAsyncKeyState(0x1B) < 0;
+
+    // Ctrl, Shift, Alt or Win held with the wheel zooms or scrolls sideways in most apps.
+    internal static bool ModifierDown() =>
+        GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 ||
+        GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;
+
+    private static PixelRect VirtualScreen() =>
+        new(GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79));
+
+    private static PixelRect? AutomationScrollArea(NativePoint point)
+    {
+        const int boundingRectangle = 30001;
+        const int verticallyScrollable = 30058;
+        try
+        {
+            if (Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e")) is not { } type ||
+                Activator.CreateInstance(type) is not IUIAutomation automation ||
+                automation.ElementFromPoint(point, out var element) != 0 || automation.ControlViewWalker(out var walker) != 0)
+                return null;
+            for (var depth = 0; element is not null && walker is not null && depth < 64; depth++)
+            {
+                if (element.GetCurrentPropertyValue(verticallyScrollable, out var scrolls) == 0 && scrolls is true &&
+                    element.GetCurrentPropertyValue(boundingRectangle, out var bounds) == 0 && bounds is double[] { Length: 4 } box)
+                {
+                    var left = (int)Math.Ceiling(box[0]);
+                    var top = (int)Math.Ceiling(box[1]);
+                    return new PixelRect(left, top, (int)Math.Floor(box[0] + box[2]) - left, (int)Math.Floor(box[1] + box[3]) - top);
+                }
+                if (walker.GetParentElement(element, out element) != 0)
+                    return null;
+            }
+        }
+        catch (Exception exception) when (exception is COMException or InvalidCastException or InvalidOperationException or
+            NotSupportedException or UnauthorizedAccessException or TimeoutException)
+        {
+        }
+        return null;
+    }
+
+    // Only the members used here are named; the others keep the remaining slots of each interface in order.
+    [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IUIAutomation
+    {
+        void CompareElements();
+        void CompareRuntimeIds();
+        void GetRootElement();
+        void ElementFromHandle();
+        [PreserveSig] int ElementFromPoint(NativePoint point, out IUIAutomationElement? element);
+        void GetFocusedElement();
+        void GetRootElementBuildCache();
+        void ElementFromHandleBuildCache();
+        void ElementFromPointBuildCache();
+        void GetFocusedElementBuildCache();
+        void CreateTreeWalker();
+        [PreserveSig] int ControlViewWalker(out IUIAutomationTreeWalker? walker);
+    }
+
+    [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IUIAutomationElement
+    {
+        void SetFocus();
+        void GetRuntimeId();
+        void FindFirst();
+        void FindAll();
+        void FindFirstBuildCache();
+        void FindAllBuildCache();
+        void BuildUpdatedCache();
+        [PreserveSig] int GetCurrentPropertyValue(int property, out object? value);
+    }
+
+    [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IUIAutomationTreeWalker
+    {
+        [PreserveSig] int GetParentElement(IUIAutomationElement element, out IUIAutomationElement? parent);
     }
 
     internal static void ApplyLoginSetting(bool enabled)
@@ -264,6 +397,18 @@ internal static class WindowsCapture
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(nint hwnd, out NativeRect bounds);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint hwnd, ref NativePoint point);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, uint x, uint y, uint data, nuint extra);
 
     [DllImport("user32.dll")]
     private static extern nint GetShellWindow();

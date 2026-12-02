@@ -452,7 +452,7 @@ internal sealed partial class EditorWindow : Window
             return;
         windowsShortcuts?.Dispose();
         windowsShortcuts = new WindowsCaptureShortcuts(this, handle.Handle, preferences.CaptureKeys,
-            async mode => await RunCaptureAsync(mode, editOnEscape: true));
+            async mode => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true));
         SetShortcutStatus(windowsShortcuts.Unavailable.Count > 0
             ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", windowsShortcuts.Unavailable))
             : "");

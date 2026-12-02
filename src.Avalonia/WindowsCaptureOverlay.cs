@@ -12,7 +12,7 @@ namespace SnipIt.Desktop;
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsCaptureOverlay : Window
 {
-    internal readonly record struct Selection(PixelRect? Bounds, bool OpenEditor = false, nint Window = 0);
+    internal readonly record struct Selection(PixelRect? Bounds, bool OpenEditor = false, nint Window = 0, PixelPoint? Point = null);
     private readonly TaskCompletionSource<Selection> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SelectionSurface surface;
     private readonly bool editOnEscape;
@@ -26,7 +26,7 @@ internal sealed class WindowsCaptureOverlay : Window
         Title = mode switch
         {
             CaptureMode.Window => "SnipIt — Select window",
-            CaptureMode.Scrolling => "SnipIt — Select scrolling area",
+            CaptureMode.Scrolling => "SnipIt — Select scrolling page",
             _ => "SnipIt — Select area"
         };
         WindowDecorations = WindowDecorations.None;
@@ -46,7 +46,8 @@ internal sealed class WindowsCaptureOverlay : Window
     internal static async Task<Selection> SelectAsync(DesktopSnapshot snapshot, bool editOnEscape,
         CancellationToken cancellationToken, DesktopPreferences preferences, CaptureMode mode = CaptureMode.Region)
     {
-        var windows = mode == CaptureMode.Window ? WindowsCapture.CaptureWindows(snapshot.Bounds) : null;
+        // A scrolling capture is aimed like a window capture; the clicked point then says which part of the window scrolls.
+        var windows = mode is CaptureMode.Window or CaptureMode.Scrolling ? WindowsCapture.CaptureWindows(snapshot.Bounds) : null;
         if (windows is { Count: 0 })
             throw new InvalidOperationException("No active window is available to capture.");
         using var stream = new MemoryStream(snapshot.Png);
@@ -93,23 +94,23 @@ internal sealed class WindowsCaptureOverlay : Window
             e.Handled = true;
             Finish(editOnEscape ? surface.Desktop : null, openEditor: editOnEscape);
         }
-        else if (e.Key == Key.Enter && mode == CaptureMode.Window && surface.HoveredWindow.Handle != 0)
+        else if (e.Key == Key.Enter && surface.HoveredWindow.Handle != 0)
         {
             e.Handled = true;
-            PickWindow(surface.HoveredWindow);
+            PickWindow(surface.HoveredWindow, surface.Pointer);
         }
     }
 
-    private void PickWindow(CaptureWindow window)
+    private void PickWindow(CaptureWindow window, PixelPoint? point)
     {
         // Request focus while the overlay still owns the user's click.
         WindowsCapture.ActivateCaptureWindow(window.Handle);
-        Finish(window.Bounds, window: window.Handle);
+        Finish(window.Bounds, window: window.Handle, point: point);
     }
 
-    private void Finish(PixelRect? selection, bool openEditor = false, nint window = 0)
+    private void Finish(PixelRect? selection, bool openEditor = false, nint window = 0, PixelPoint? point = null)
     {
-        if (result.TrySetResult(new Selection(selection, openEditor, window)))
+        if (result.TrySetResult(new Selection(selection, openEditor, window, point)))
             Close();
     }
 
@@ -130,6 +131,7 @@ internal sealed class WindowsCaptureOverlay : Window
         private PixelPoint? start;
 
         internal PixelRect Desktop { get; }
+        internal PixelPoint? Pointer => pointer;
         internal CaptureWindow HoveredWindow => pointer is { } point && windows is not null
             ? windows.FirstOrDefault(window => window.Bounds.Contains(point))
             : default;
@@ -147,7 +149,7 @@ internal sealed class WindowsCaptureOverlay : Window
             var instruction = owner.mode switch
             {
                 CaptureMode.Window => "Point at a window and click to capture it · Esc cancels",
-                CaptureMode.Scrolling => "Drag over the part of the page that scrolls · Esc cancels",
+                CaptureMode.Scrolling => "Click the page to capture while it scrolls · Esc cancels",
                 _ => owner.editOnEscape ? "Drag to select · Esc opens editor" : "Drag to select · Esc cancels"
             };
             hint = new FormattedText(UiLanguage.Get(instruction),
@@ -266,7 +268,7 @@ internal sealed class WindowsCaptureOverlay : Window
                 pointer = ToDesktop(e.GetPosition(this));
                 e.Pointer.Capture(null);
                 if (HoveredWindow is { Handle: not 0 } window)
-                    owner.PickWindow(window);
+                    owner.PickWindow(window, pointer);
                 return;
             }
             if (start is not { } anchor)
@@ -274,10 +276,7 @@ internal sealed class WindowsCaptureOverlay : Window
             var selection = Region(anchor, ToDesktop(e.GetPosition(this)));
             start = null;
             e.Pointer.Capture(null);
-            var valid = owner.mode == CaptureMode.Scrolling
-                ? selection is { Width: >= 32, Height: >= 48 }
-                : selection is { Width: > 0, Height: > 0 };
-            if (valid)
+            if (selection is { Width: > 0, Height: > 0 })
                 owner.Finish(selection);
             else
                 InvalidateVisual();

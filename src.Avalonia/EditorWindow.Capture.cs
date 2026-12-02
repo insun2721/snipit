@@ -8,7 +8,8 @@ namespace SnipIt.Desktop;
 
 internal sealed partial class EditorWindow
 {
-    internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false, bool pin = false)
+    // atPointer: started by a global shortcut, so a scrolling capture begins on the content under the pointer.
+    internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false, bool pin = false, bool atPointer = false)
     {
         if (mode == CaptureMode.LastSilent)
         {
@@ -24,7 +25,7 @@ internal sealed partial class EditorWindow
             }
             return RunAsync(RecordGifAsync);
         }
-        return RunAsync(() => CaptureAsync(mode, editOnEscape, pin));
+        return RunAsync(() => CaptureAsync(mode, editOnEscape, pin, atPointer));
     }
 
     private async Task RecordGifAsync()
@@ -152,7 +153,7 @@ internal sealed partial class EditorWindow
         }
     }
 
-    private async Task CaptureAsync(CaptureMode mode, bool editOnEscape, bool pin)
+    private async Task CaptureAsync(CaptureMode mode, bool editOnEscape, bool pin, bool atPointer)
     {
         var cancellationToken = closing.Token;
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
@@ -164,7 +165,7 @@ internal sealed partial class EditorWindow
 
         await DismissCaptureNotificationsAsync(cancellationToken);
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
-            ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
+            ? await CaptureWindowsAsync(mode, editOnEscape, atPointer, cancellationToken)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
                 ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
                 : await PlatformCapture.CaptureAsync(cancellationToken), false);
@@ -261,22 +262,36 @@ internal sealed partial class EditorWindow
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, CancellationToken cancellationToken)
+    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, bool atPointer,
+        CancellationToken cancellationToken)
     {
         var previousState = WindowState;
         var shouldMinimize = IsVisible && previousState != WindowState.Minimized;
+        // Read before the editor moves away: a pointer resting on SnipIt itself names no page to scroll.
+        var scrollPoint = mode == CaptureMode.Scrolling && atPointer && WindowsCapture.PointerPosition() is { } pointer &&
+            !WindowsCapture.IsOwnWindowAt(pointer) ? pointer : (PixelPoint?)null;
         if (shouldMinimize)
             WindowState = WindowState.Minimized;
         try
         {
             if (shouldMinimize)
                 await Task.Delay(350, cancellationToken);
+            if (scrollPoint is { } underPointer)
+                return (await CaptureScrollingAsync(underPointer, !shouldMinimize, cancellationToken), true);
             var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken,
                 preferences.IncludeCursor && mode is CaptureMode.Region or CaptureMode.Desktop);
             var selection = mode is CaptureMode.Region or CaptureMode.Scrolling or CaptureMode.Window
                 ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region,
                     cancellationToken, preferences, mode)
                 : new WindowsCaptureOverlay.Selection(snapshot.Bounds);
+            if (mode == CaptureMode.Scrolling)
+            {
+                if (selection.Point is not { } picked)
+                    return (null, false);
+                // The overlay is gone and the clicked window has come forward by the time the page is looked up.
+                await Task.Delay(180, cancellationToken);
+                return (await CaptureScrollingAsync(picked, !shouldMinimize, cancellationToken), true);
+            }
             if (selection.Window != 0)
             {
                 if (!WindowsCapture.ActivateCaptureWindow(selection.Window))
@@ -287,12 +302,6 @@ internal sealed partial class EditorWindow
                     throw new InvalidOperationException("No active window is available to capture.");
                 return (await Task.Run(() => WindowsCapture.Snapshot(area, preferences.IncludeCursor).Png, cancellationToken), false);
             }
-            if (mode == CaptureMode.Scrolling && selection.Bounds is { } scrollingArea)
-            {
-                await Task.Delay(120, cancellationToken);
-                var first = await Task.Run(() => WindowsCapture.Snapshot(scrollingArea, false).Png, cancellationToken);
-                return (await ScrollingCaptureWindow.CaptureAsync(scrollingArea, first, cancellationToken), true);
-            }
             return selection.Bounds is { } region
                 ? (await Task.Run(() => snapshot.Crop(region), cancellationToken), selection.OpenEditor)
                 : (null, false);
@@ -301,6 +310,21 @@ internal sealed partial class EditorWindow
         {
             if (!cancellationToken.IsCancellationRequested && shouldMinimize)
                 WindowState = previousState;
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private async Task<byte[]?> CaptureScrollingAsync(PixelPoint point, bool editorOutOfSight, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ScrollingCaptureWindow.CaptureAsync(point, cancellationToken);
+        }
+        catch (InvalidOperationException problem) when (editorOutOfSight)
+        {
+            // The editor's status line is not on screen to give the reason, so it is shown beside the tray.
+            ScrollingCaptureWindow.ShowNotice(problem.Message, Screens.ScreenFromPoint(point) ?? Screens.Primary);
+            throw;
         }
     }
 }

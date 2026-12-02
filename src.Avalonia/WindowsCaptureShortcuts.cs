@@ -81,6 +81,51 @@ internal sealed class WindowsCaptureShortcuts : IDisposable
         Win32Properties.RemoveWndProcHookCallback(owner, HandleMessage);
     }
 
+    // Takes Esc away from every app until disposed, so it reaches SnipIt while another window has the keyboard
+    // and that window does not act on it. Null when Windows refuses, for instance because another app holds Esc.
+    internal static IDisposable? TakeEscape(Window owner, Action pressed)
+    {
+        if (owner.TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } platform)
+            return null;
+        var taken = new EscapeKey(owner, platform.Handle, pressed);
+        if (RegisterHotKey(platform.Handle, EscapeKey.Id, NoRepeat, 0x1B))
+            return taken;
+        taken.Dispose();
+        return null;
+    }
+
+    private sealed class EscapeKey : IDisposable
+    {
+        internal const int Id = 9199;
+        private readonly Window owner;
+        private readonly nint handle;
+        private readonly Action pressed;
+
+        internal EscapeKey(Window owner, nint handle, Action pressed)
+        {
+            this.owner = owner;
+            this.handle = handle;
+            this.pressed = pressed;
+            Win32Properties.AddWndProcHookCallback(owner, HandleMessage);
+        }
+
+        private nint HandleMessage(nint hwnd, uint message, nint wParam, nint lParam, ref bool handled)
+        {
+            if (message == HotKeyMessage && wParam == Id)
+            {
+                handled = true;
+                pressed();
+            }
+            return 0;
+        }
+
+        public void Dispose()
+        {
+            UnregisterHotKey(handle, Id);
+            Win32Properties.RemoveWndProcHookCallback(owner, HandleMessage);
+        }
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
 
