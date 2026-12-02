@@ -17,6 +17,7 @@
       <Setter Property="Foreground" Value="{DynamicResource SnipControlTextBrush}" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -33,7 +34,7 @@
       <Setter Property="Background" Value="{DynamicResource SnipEditorAccentHoverBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource SnipEditorOnAccentBrush}" />
     </Style>
-    <Style Selector="ToggleButton.tool">
+    <Style Selector=":is(Button).tool">
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Width" Value="34" />
       <Setter Property="Padding" Value="0" />
@@ -45,9 +46,15 @@
       <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentOutlineBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
-    <Style Selector="Window.compact ToggleButton.tool">
+    <Style Selector="Window.tight :is(Button).tool, Window.compact :is(Button).tool">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Width" Value="30" />
+    </Style>
+    <Style Selector="WrapPanel#EditTools">
+      <Setter Property="ItemSpacing" Value="3" />
+    </Style>
+    <Style Selector="Window.tight WrapPanel#EditTools">
+      <Setter Property="ItemSpacing" Value="2" />
     </Style>
     <Style Selector="Window.compact TextBlock.toolHint, Window.compact TextBlock.toolOptionLabel">
       <Setter Property="IsVisible" Value="False" />
@@ -76,6 +83,8 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="ToggleButton.swatch:checked /template/ ContentPresenter#PART_ContentPresenter">
@@ -124,6 +133,7 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
@@ -138,7 +148,6 @@
     </Style>
     <Style Selector="Button.headerAction">
       <Setter Property="Height" Value="34" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.headerAction Path.lineIcon, TextBlock.headerLabel">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -286,13 +295,13 @@
         <Grid RowDefinitions="Auto,*,Auto">
           <StackPanel x:Name="EditToolbar" IsVisible="False" Margin="10,10,10,4" Spacing="6">
             <Border Classes="editorBar" HorizontalAlignment="Center" Padding="4">
-              <WrapPanel x:Name="EditTools" HorizontalAlignment="Center" ItemSpacing="3" LineSpacing="4"
+              <WrapPanel x:Name="EditTools" HorizontalAlignment="Center" ItemsAlignment="Center" LineSpacing="4"
                          AutomationProperties.Name="Edit">
                 <Border Classes="toolSeparator" />
-                <Button x:Name="UndoButton" Classes="action toolHistory" AutomationProperties.Name="Undo">
+                <Button x:Name="UndoButton" Classes="action tool" AutomationProperties.Name="Undo">
                   <Path Classes="lineIcon" Data="{StaticResource UndoIcon}" />
                 </Button>
-                <Button x:Name="RedoButton" Classes="action toolHistory" AutomationProperties.Name="Redo">
+                <Button x:Name="RedoButton" Classes="action tool" AutomationProperties.Name="Redo">
                   <Path Classes="lineIcon" Data="{StaticResource RedoIcon}" />
                 </Button>
               </WrapPanel>
@@ -300,7 +309,7 @@
             <Border x:Name="ToolOptions" Classes="editorBar" IsVisible="False"
                     Padding="8,6" HorizontalAlignment="Center">
               <StackPanel Spacing="4">
-                <WrapPanel ItemSpacing="8" LineSpacing="4" HorizontalAlignment="Center">
+                <WrapPanel ItemSpacing="8" LineSpacing="4" HorizontalAlignment="Center" ItemsAlignment="Center">
                   <StackPanel x:Name="ColorOptions" Orientation="Horizontal" Spacing="4" IsVisible="False" VerticalAlignment="Center">
                     <TextBlock Text="Color" Classes="muted toolOptionLabel" VerticalAlignment="Center" />
                     <WrapPanel x:Name="ColorPalette" ItemSpacing="0" LineSpacing="3" />
@@ -357,11 +366,11 @@
                   <TextBlock Text="Capture your screen" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
                   <TextBlock Text="Pick a capture mode, or open an image to edit." Classes="muted" TextAlignment="Center" TextWrapping="Wrap" />
                 </StackPanel>
-                <WrapPanel x:Name="HomeModes" HorizontalAlignment="Center" ItemSpacing="12" LineSpacing="12" />
+                <WrapPanel x:Name="HomeModes" HorizontalAlignment="Center" ItemsAlignment="Center" ItemSpacing="12" LineSpacing="12" />
                 <Button x:Name="HomeOpenButton" Classes="action" HorizontalAlignment="Center" AutomationProperties.Name="Open image">
                   <StackPanel Orientation="Horizontal" Spacing="7">
-                    <Path Classes="lineIcon" Data="{StaticResource OpenIcon}" />
-                    <TextBlock Text="Open image" />
+                    <Path Classes="lineIcon" Data="{StaticResource OpenIcon}" VerticalAlignment="Center" />
+                    <TextBlock Text="Open image" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
               </StackPanel>
@@ -394,6 +403,10 @@
               <Border x:Name="DimensionsBadge" IsVisible="False" Background="{DynamicResource SnipBadgeBrush}"
                       CornerRadius="7" Padding="7,3" VerticalAlignment="Center">
                 <TextBlock x:Name="DimensionsText" Classes="muted" FontWeight="Medium" />
+              </Border>
+              <Border x:Name="GifPreviewBadge" IsVisible="False" Background="{DynamicResource SnipBadgeBrush}"
+                      CornerRadius="7" Padding="7,3" VerticalAlignment="Center">
+                <TextBlock Text="GIF preview" Classes="muted" FontWeight="Medium" />
               </Border>
             </WrapPanel>
           </Border>

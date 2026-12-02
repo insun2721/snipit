@@ -3,7 +3,7 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Platform.Storage;
+using Avalonia.Media;
 
 namespace SnipIt.Desktop;
 
@@ -11,17 +11,14 @@ namespace SnipIt.Desktop;
 internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();
-    private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<byte[]?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Button stopButton = new() { Content = UiLanguage.Get("Stop"), Classes = { "dialogAction", "primary" } };
-    private readonly Button save = new() { Content = UiLanguage.Get("Save GIF"), Classes = { "dialogAction" }, IsEnabled = false };
-    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly PixelRect area;
-    private IReadOnlyList<(byte[] Png, int Delay)>? animation;
+    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private RecordingFrame? frame;
     private bool closed;
 
     internal GifRecordingWindow(PixelRect area, DesktopPreferences preferences, CancellationToken closing)
     {
-        this.area = area;
         Title = "SnipIt GIF recording";
         WindowStartupLocation = WindowStartupLocation.Manual;
         WindowDecorations = WindowDecorations.None;
@@ -42,40 +39,53 @@ internal sealed class GifRecordingWindow : Window
             above >= work.Y ? above : Math.Min(bottom, Math.Max(work.Y, area.Bottom + 8)));
 
         Classes.Add("secondary");
-        var cancel = new Button { Content = UiLanguage.Get("Close"), Classes = { "dialogAction" } };
+        var cancel = new Button { Content = UiLanguage.Get("Cancel"), Classes = { "dialogAction" } };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
+            Children = { stopButton, cancel } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
+            Children = { status, actions } };
+        Grid.SetColumn(actions, 1);
         Content = new Border
         {
-            Classes = { "secondaryPanel" }, Padding = new Thickness(9),
-            Child = new StackPanel
-            {
-                Orientation = Orientation.Horizontal, Spacing = 8, Children = { status, stopButton, save, cancel }
-            }
+            Classes = { "secondaryPanel" }, Padding = new Thickness(9), Child = row
         };
         stopButton.Click += (_, _) => Stop();
         cancel.Click += (_, _) => Close();
-        save.Click += async (_, _) => await SaveAsync();
         Opened += async (_, _) =>
         {
             try
             {
+                if (TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+                {
+                    WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
+                    frame = new RecordingFrame(area);
+                    frame.ShowFrame();
+                }
                 await Task.Delay(200, closing);
                 var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
                 status.Text = UiLanguage.Get("Recording");
                 var duration = Math.Clamp(preferences.GifMaxSeconds, 1, 180);
-                animation = await Task.Run(() => Record(area, fps, preferences.IncludeCursor, duration,
+                var animation = await Task.Run(() => Record(area, fps, preferences.IncludeCursor, duration,
                     preferences.SkipDuplicateGifFrames, stop.Token, closing), closing);
+                CloseFrame();
+                stopButton.IsEnabled = false;
                 if (closed)
+                    return;
+                if (animation.Count == 0)
                 {
-                    animation = null;
+                    Close();
                     return;
                 }
-                status.Text = animation.Count == 0 ? UiLanguage.Get("No frames") : UiLanguage.Format("{0} frames", animation.Count);
-                save.IsEnabled = animation.Count > 0;
+                status.Text = UiLanguage.Get("Preparing GIF…");
+                var gif = await Task.Run(() => ImageExport.EncodeGif(animation, area.Width, area.Height), closing);
+                if (completion.TrySetResult(gif))
+                    Close();
             }
             catch (OperationCanceledException) { if (!closed) Close(); }
             catch (Exception exception) { if (!closed) status.Text = UiLanguage.Get(exception.Message); }
             finally
             {
+                CloseFrame();
                 stopButton.IsEnabled = false;
                 stop.Dispose();
             }
@@ -83,14 +93,20 @@ internal sealed class GifRecordingWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            CloseFrame();
             if (stopButton.IsEnabled)
                 stop.Cancel();
-            animation = null;
-            completion.TrySetResult();
+            completion.TrySetResult(null);
         };
     }
 
-    internal Task Completion => completion.Task;
+    internal Task<byte[]?> Completion => completion.Task;
+
+    private void CloseFrame()
+    {
+        frame?.Close();
+        frame = null;
+    }
     internal void Stop()
     {
         if (stopButton.IsEnabled)
@@ -98,32 +114,6 @@ internal sealed class GifRecordingWindow : Window
             stop.Cancel();
             status.Text = UiLanguage.Get("Preparing GIF…");
         }
-    }
-
-    private async Task SaveAsync()
-    {
-        if (animation is not { Count: > 0 })
-            return;
-        save.IsEnabled = false;
-        try
-        {
-            using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = UiLanguage.Get("Save GIF recording"), SuggestedFileName = "SnipIt.gif", DefaultExtension = "gif",
-                FileTypeChoices = [new FilePickerFileType(UiLanguage.Get("GIF image")) { Patterns = ["*.gif"] }]
-            });
-            if (file is null || animation is null)
-                return;
-            var frames = animation;
-            var data = await Task.Run(() => ImageExport.EncodeGif(frames, area.Width, area.Height));
-            await using var stream = await file.OpenWriteAsync();
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            await stream.WriteAsync(data);
-            status.Text = UiLanguage.Get("Saved");
-        }
-        catch (Exception exception) { if (!closed) status.Text = exception.Message; }
-        finally { if (!closed) save.IsEnabled = true; }
     }
 
     internal static IReadOnlyList<(byte[] Png, int Delay)> Record(PixelRect area, int fps, bool cursor,

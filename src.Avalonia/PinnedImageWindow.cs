@@ -70,7 +70,7 @@ internal sealed class PinnedImageWindow : Window
         var grip = new Border
         {
             [!Border.BackgroundProperty] = Palette.Brush("SnipToolButtonBrush"), CornerRadius = new CornerRadius(5),
-            Width = 31, Height = 30, Cursor = hand,
+            Width = 31, Height = 30, VerticalAlignment = VerticalAlignment.Center, Cursor = hand,
             Child = new TextBlock { Text = "⠿", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center }
         };
@@ -241,8 +241,7 @@ internal sealed class PinnedImageWindow : Window
     private static Button ToolButton(string content, string label, Action? click = null, string? shortcut = null)
     {
         var button = new Button { Content = content, Classes = { "dialogAction" }, MinWidth = 30, Height = 32,
-            Padding = new Thickness(6, 3), HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center };
+            Padding = new Thickness(6, 3) };
         AutomationProperties.SetName(button, UiLanguage.Get(label));
         ToolTip.SetTip(button, shortcut is null ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})");
         if (click is not null)

@@ -64,20 +64,21 @@ internal sealed partial class EditorWindow
         ShowImage(data.ToArray());
     }
 
-    private Task SaveAsync() => SaveImageAsync(Surface.Document!.Export(Surface.ExportRegion));
+    private Task SaveAsync() => SaveImageAsync(gifPlayback?.Data ?? Surface.Document!.Export(Surface.ExportRegion),
+        gif: gifPlayback is not null);
 
-    private async Task SaveImageAsync(byte[] png, bool directly = false, TopLevel? owner = null)
+    private async Task SaveImageAsync(byte[] bytes, bool directly = false, TopLevel? owner = null, bool gif = false)
     {
-        var format = preferences.SaveFormat is "png" or "jpg" or "bmp" or "gif" ? preferences.SaveFormat : "png";
+        var format = gif ? "gif" : preferences.SaveFormat is "png" or "jpg" or "bmp" or "gif" ? preferences.SaveFormat : "png";
         if (directly)
         {
             var directory = string.IsNullOrWhiteSpace(preferences.SaveDirectory)
                 ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : preferences.SaveDirectory;
             Directory.CreateDirectory(directory);
             var name = $"SnipIt-{DateTime.Now:yyyyMMdd-HHmmss-fff}.{format}";
-            var bytes = await Task.Run(() => ImageExport.Encode(png, name), closing.Token);
+            var encoded = gif ? bytes : await Task.Run(() => ImageExport.Encode(bytes, name), closing.Token);
             await using var output = new FileStream(Path.Combine(directory, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await output.WriteAsync(bytes, closing.Token);
+            await output.WriteAsync(encoded, closing.Token);
             SetStatus(UiLanguage.Format("Saved {0}", name));
             return;
         }
@@ -92,16 +93,18 @@ internal sealed partial class EditorWindow
         var suggested = format switch { "jpg" => 1, "bmp" => 2, "gif" => 3, _ => 0 };
         using var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = UiLanguage.Get("Save screenshot"),
+            Title = UiLanguage.Get(gif ? "Save GIF recording" : "Save screenshot"),
             SuggestedFileName = $"SnipIt.{format}",
             DefaultExtension = format,
             SuggestedStartLocation = defaultFolder,
-            FileTypeChoices = [formats[suggested], .. formats.Where((_, index) => index != suggested)]
+            FileTypeChoices = gif ? [formats[suggested]] : [formats[suggested], .. formats.Where((_, index) => index != suggested)]
         });
         if (file is null)
             return;
 
-        var data = await Task.Run(() => ImageExport.Encode(png, file.Name), closing.Token);
+        if (gif && !string.Equals(Path.GetExtension(file.Name), ".gif", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Choose a .gif filename to keep the animation.");
+        var data = gif ? bytes : await Task.Run(() => ImageExport.Encode(bytes, file.Name), closing.Token);
         await using (var stream = await file.OpenWriteAsync())
         {
             if (stream.CanSeek)

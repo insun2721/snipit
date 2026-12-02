@@ -35,20 +35,20 @@ internal sealed partial class EditorWindow
         await DismissCaptureNotificationsAsync(token);
         var prior = WindowState;
         var minimize = IsVisible && prior != WindowState.Minimized;
+        byte[]? gif;
         if (minimize)
             WindowState = WindowState.Minimized;
         try
         {
             if (minimize)
                 await Task.Delay(350, token);
-            var snapshot = await WindowsCapture.SnapshotAsync(token);
-            var selection = await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape: false, token, preferences);
-            if (selection.Bounds is not { } area)
+            var selection = await new GifSelectionWindow { Icon = Icon }.SelectAsync(token);
+            if (selection is not { } area)
                 return;
 
             recording = new GifRecordingWindow(area, preferences, token);
             recording.Show();
-            await recording.Completion.WaitAsync(token);
+            gif = await recording.Completion.WaitAsync(token);
         }
         finally
         {
@@ -56,6 +56,8 @@ internal sealed partial class EditorWindow
             if (minimize && !token.IsCancellationRequested)
                 WindowState = prior;
         }
+        if (gif is not null)
+            await FinishStillCaptureAsync(gif, CaptureMode.Gif, forceEditor: true, pin: false);
     }
 
     private void CloseCaptureNotifications()
@@ -187,7 +189,7 @@ internal sealed partial class EditorWindow
         {
             try
             {
-                saved = CaptureHistory.Add(bytes);
+                saved = CaptureHistory.Add(bytes, gif: mode == CaptureMode.Gif);
                 CaptureHistory.Trim(preferences.HistoryLimit);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -224,7 +226,7 @@ internal sealed partial class EditorWindow
                 SetStatus(historyError);
             return;
         }
-        ShowImage(bytes);
+        ShowImage(bytes, preserveGif: mode == CaptureMode.Gif);
         historyEntry = saved;
         ShowEditor();
         if (HistoryRail.IsVisible)
@@ -262,9 +264,6 @@ internal sealed partial class EditorWindow
     private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, CancellationToken cancellationToken)
     {
         var previousState = WindowState;
-        var target = mode == CaptureMode.Window
-            ? WindowsCapture.GetCaptureWindow(TryGetPlatformHandle()?.Handle ?? 0)
-            : 0;
         var shouldMinimize = IsVisible && previousState != WindowState.Minimized;
         if (shouldMinimize)
             WindowState = WindowState.Minimized;
@@ -272,13 +271,26 @@ internal sealed partial class EditorWindow
         {
             if (shouldMinimize)
                 await Task.Delay(350, cancellationToken);
-            var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken, preferences.IncludeCursor && mode != CaptureMode.Scrolling);
-            var selection = mode is CaptureMode.Region or CaptureMode.Scrolling
-                ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region, cancellationToken, preferences)
-                : new WindowsCaptureOverlay.Selection(mode == CaptureMode.Window ? WindowsCapture.WindowBounds(target) : snapshot.Bounds);
+            var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken,
+                preferences.IncludeCursor && mode is CaptureMode.Region or CaptureMode.Desktop);
+            var selection = mode is CaptureMode.Region or CaptureMode.Scrolling or CaptureMode.Window
+                ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region,
+                    cancellationToken, preferences, mode)
+                : new WindowsCaptureOverlay.Selection(snapshot.Bounds);
+            if (selection.Window != 0)
+            {
+                if (!WindowsCapture.ActivateCaptureWindow(selection.Window))
+                    throw new InvalidOperationException("Could not bring the selected window to the front.");
+                await Task.Delay(180, cancellationToken);
+                var area = WindowsCapture.ForegroundWindowBounds(selection.Window).Intersect(snapshot.Bounds);
+                if (area.Width <= 0 || area.Height <= 0)
+                    throw new InvalidOperationException("No active window is available to capture.");
+                return (await Task.Run(() => WindowsCapture.Snapshot(area, preferences.IncludeCursor).Png, cancellationToken), false);
+            }
             if (mode == CaptureMode.Scrolling && selection.Bounds is { } scrollingArea)
             {
-                var first = await Task.Run(() => snapshot.Crop(scrollingArea), cancellationToken);
+                await Task.Delay(120, cancellationToken);
+                var first = await Task.Run(() => WindowsCapture.Snapshot(scrollingArea, false).Png, cancellationToken);
                 return (await ScrollingCaptureWindow.CaptureAsync(scrollingArea, first, cancellationToken), true);
             }
             return selection.Bounds is { } region

@@ -44,7 +44,7 @@ internal sealed partial class EditorWindow
         void Row(string action, params string[] keys)
         {
             var chips = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 5, LineSpacing = 3,
-                HorizontalAlignment = HorizontalAlignment.Right };
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             foreach (var key in keys)
                 chips.Children.Add(new Border
                 {
@@ -111,7 +111,7 @@ internal sealed partial class EditorWindow
         var note = new TextBlock { Text = UiLanguage.Get("Change shortcuts in Settings."), TextWrapping = TextWrapping.Wrap,
             [!TextBlock.ForegroundProperty] = Palette.Brush("SnipMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
         var close = new Button { Content = UiLanguage.Get("Close"), Classes = { "dialogAction" }, IsDefault = true, IsCancel = true,
-            MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
+            MinWidth = 80, VerticalAlignment = VerticalAlignment.Center };
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { note, close } };
         Grid.SetColumn(close, 1);
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 32, Children = { left, right } };

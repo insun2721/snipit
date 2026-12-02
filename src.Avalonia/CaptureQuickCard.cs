@@ -52,7 +52,6 @@ internal sealed class CaptureQuickCard : Window
         {
             button.Margin = new Thickness(2, 0);
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.Padding = new Thickness(4, 5);
             actions.Children.Add(button);
         }

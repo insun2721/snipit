@@ -37,6 +37,7 @@ internal sealed partial class EditorWindow : Window
     private bool historyDirty;
     private bool busy;
     private GifRecordingWindow? recording;
+    private GifPlayback? gifPlayback;
     private Window? captureToast;
     private CaptureQuickCard? quickCaptureCard;
     internal bool IsBusy => busy;
@@ -101,6 +102,11 @@ internal sealed partial class EditorWindow : Window
                 historyDirty = true;
             UpdateButtons();
         };
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty || args.Property == WindowStateProperty)
+                UpdateGifPlayback();
+        };
         SizeChanged += (_, e) =>
         {
             Classes.Set("compact", e.NewSize.Height < 500);
@@ -162,6 +168,8 @@ internal sealed partial class EditorWindow : Window
             ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
+            Surface.AnimationFrame = null;
+            gifPlayback?.Dispose();
             Surface.Document?.Dispose();
             closing.Dispose();
         };
@@ -514,6 +522,8 @@ internal sealed partial class EditorWindow : Window
 
     private void SelectTool(EditorTool tool)
     {
+        if (gifPlayback is not null && tool != EditorTool.None)
+            return;
         if (tool != EditorTool.Text)
             FinishInlineText(apply: true);
         Surface.SetTool(tool);
@@ -606,22 +616,37 @@ internal sealed partial class EditorWindow : Window
         CanvasStatus.IsVisible = StatusText.IsVisible || ShortcutStatus.IsVisible;
     }
 
-    private void ShowImage(byte[] bytes)
+    private void ShowImage(byte[] bytes, bool preserveGif = false)
     {
         closing.Token.ThrowIfCancellationRequested();
         var document = EditorDocument.Open(bytes);
+        GifPlayback? next;
+        try { next = GifPlayback.Open(bytes, Surface, preserveGif); }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
         FinishInlineText(apply: true);
         SaveCurrentHistory();
         historyEntry = null;
         historyDirty = false;
         var old = Surface.Document;
+        Surface.AnimationFrame = next?.Bitmap;
+        gifPlayback?.Dispose();
+        gifPlayback = next;
+        GifPreviewBadge.IsVisible = next is not null;
         Surface.SetDocument(document);
         old?.Dispose();
         EmptyState.IsVisible = false;
         ZoomBar.IsVisible = true;
         Surface.SetFit(preferences.FitToWindow);
         UpdateToolOptions();
+        UpdateGifPlayback();
     }
+
+    private void UpdateGifPlayback() =>
+        gifPlayback?.SetPlaying(IsVisible && WindowState != WindowState.Minimized);
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -657,12 +682,13 @@ internal sealed partial class EditorWindow : Window
         HistoryPanel.IsEnabled = !busy;
         Surface.IsEnabled = ZoomBar.IsEnabled = !busy;
         var document = Surface.Document;
-        EditToolbar.IsVisible = document is not null;
-        var canEdit = !busy && document is not null;
+        EditToolbar.IsVisible = document is not null && gifPlayback is null;
+        var hasImage = !busy && document is not null;
         foreach (var button in toolButtons.Values)
-            button.IsEnabled = canEdit;
-        ToolOptions.IsEnabled = CopyButton.IsEnabled = SaveButton.IsEnabled = PinImageItem.IsEnabled = OcrItem.IsEnabled =
-            FitItem.IsEnabled = ActualSizeItem.IsEnabled = canEdit;
+            button.IsEnabled = hasImage && gifPlayback is null;
+        ToolOptions.IsEnabled = hasImage && gifPlayback is null;
+        CopyButton.IsEnabled = SaveButton.IsEnabled = PinImageItem.IsEnabled = OcrItem.IsEnabled =
+            FitItem.IsEnabled = ActualSizeItem.IsEnabled = hasImage;
         UndoButton.IsEnabled = !busy && document?.CanUndo == true;
         RedoButton.IsEnabled = !busy && document?.CanRedo == true;
     }

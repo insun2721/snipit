@@ -9,7 +9,7 @@ internal sealed partial class EditorWindow
     private Task PinCurrentImageAsync()
     {
         if (Surface.Document is { } document)
-            ShowPinnedImage(document.Export(Surface.ExportRegion));
+            ShowPinnedImage(gifPlayback?.Data ?? document.Export(Surface.ExportRegion), preserveGif: gifPlayback is not null);
         return Task.CompletedTask;
     }
 
@@ -21,7 +21,7 @@ internal sealed partial class EditorWindow
             ShowEditor();
     });
 
-    private void ShowPinnedImage(byte[] bytes)
+    private void ShowPinnedImage(byte[] bytes, bool preserveGif = false)
     {
         var screen = IsVisible ? Screens.ScreenFromWindow(this) : Screens.Primary;
         var pin = new PinnedImageWindow(bytes, screen, pinnedImages.Count % 8 * 22,
@@ -30,10 +30,10 @@ internal sealed partial class EditorWindow
             {
                 if (busy)
                     throw new InvalidOperationException(UiLanguage.Get("Finish the current SnipIt action first."));
-                ShowImage(bytes);
+                ShowImage(bytes, preserveGif);
                 ShowEditor();
             },
-            owner => SaveImageAsync(bytes, owner: owner));
+            owner => SaveImageAsync(bytes, owner: owner, gif: preserveGif));
         pin.Closed += (_, _) =>
         {
             pinnedImages.Remove(pin);

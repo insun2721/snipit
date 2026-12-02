@@ -198,7 +198,8 @@ internal sealed class SettingsWindow : Window
         var save = new Button { Content = "Apply", IsDefault = true, Classes = { "dialogAction", "primary" }, MinWidth = 84 };
         var cancel = new Button { Content = "Cancel", Classes = { "dialogAction" }, MinWidth = 84 };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } };
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Children = { cancel, save } };
         var footerContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Children = { status, actions } };
         Grid.SetColumn(actions, 1);
@@ -380,6 +381,7 @@ internal sealed class SettingsWindow : Window
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Children = { Label(label), editor } };
         editor.Width = width;
+        editor.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(editor, 1);
         return row;
     }

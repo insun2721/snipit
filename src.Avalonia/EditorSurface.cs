@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using SnipIt.Utils;
 using DrawingPoint = System.Drawing.Point;
 using DrawingPointF = System.Drawing.PointF;
@@ -50,6 +51,7 @@ internal sealed class EditorSurface : Control
     private Point? panStart;
     private Vector originalPan;
     internal EditorDocument? Document { get; private set; }
+    internal Bitmap? AnimationFrame { get; set; }
     internal EditorTool Tool { get; private set; }
     internal Color SelectedColor { get; set; } = Color.FromRgb(234, 49, 64);
     internal float SelectedWidth { get; set; } = 4;
@@ -141,7 +143,7 @@ internal sealed class EditorSurface : Control
         var (image, scale) = layout;
         var source = document.Region;
         var rasterized = document.UseRasterPreview;
-        var bitmap = rasterized ? document.RasterPreview : document.Preview;
+        var bitmap = AnimationFrame ?? (rasterized ? document.RasterPreview : document.Preview);
         var bitmapScale = bitmap.Size.Width / bitmap.PixelSize.Width;
         context.DrawRectangle(ImageMatte, ImageOutline, image.Inflate(0.5));
         context.DrawImage(bitmap,

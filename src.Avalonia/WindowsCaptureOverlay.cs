@@ -12,15 +12,23 @@ namespace SnipIt.Desktop;
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsCaptureOverlay : Window
 {
-    internal readonly record struct Selection(PixelRect? Bounds, bool OpenEditor = false);
+    internal readonly record struct Selection(PixelRect? Bounds, bool OpenEditor = false, nint Window = 0);
     private readonly TaskCompletionSource<Selection> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SelectionSurface surface;
     private readonly bool editOnEscape;
+    private readonly CaptureMode mode;
 
-    private WindowsCaptureOverlay(DesktopSnapshot snapshot, Bitmap preview, bool editOnEscape, DesktopPreferences preferences)
+    private WindowsCaptureOverlay(DesktopSnapshot snapshot, Bitmap preview, bool editOnEscape, DesktopPreferences preferences,
+        CaptureMode mode, IReadOnlyList<CaptureWindow>? windows)
     {
         this.editOnEscape = editOnEscape;
-        Title = "SnipIt — Select area";
+        this.mode = mode;
+        Title = mode switch
+        {
+            CaptureMode.Window => "SnipIt — Select window",
+            CaptureMode.Scrolling => "SnipIt — Select scrolling area",
+            _ => "SnipIt — Select area"
+        };
         WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.Manual;
         ShowInTaskbar = false;
@@ -31,16 +39,19 @@ internal sealed class WindowsCaptureOverlay : Window
         Position = snapshot.Bounds.TopLeft;
         Width = snapshot.Bounds.Width / scale;
         Height = snapshot.Bounds.Height / scale;
-        Content = surface = new SelectionSurface(this, snapshot.Bounds, preview, preferences);
+        Content = surface = new SelectionSurface(this, snapshot.Bounds, preview, preferences, windows);
         Closed += (_, _) => result.TrySetResult(default);
     }
 
     internal static async Task<Selection> SelectAsync(DesktopSnapshot snapshot, bool editOnEscape,
-        CancellationToken cancellationToken, DesktopPreferences preferences)
+        CancellationToken cancellationToken, DesktopPreferences preferences, CaptureMode mode = CaptureMode.Region)
     {
+        var windows = mode == CaptureMode.Window ? WindowsCapture.CaptureWindows(snapshot.Bounds) : null;
+        if (windows is { Count: 0 })
+            throw new InvalidOperationException("No active window is available to capture.");
         using var stream = new MemoryStream(snapshot.Png);
         using var preview = new Bitmap(stream);
-        var overlay = new WindowsCaptureOverlay(snapshot, preview, editOnEscape, preferences);
+        var overlay = new WindowsCaptureOverlay(snapshot, preview, editOnEscape, preferences, mode, windows);
         using var cancel = cancellationToken.Register(() => Dispatcher.UIThread.Post(() => overlay.Finish(null)));
         try
         {
@@ -82,11 +93,23 @@ internal sealed class WindowsCaptureOverlay : Window
             e.Handled = true;
             Finish(editOnEscape ? surface.Desktop : null, openEditor: editOnEscape);
         }
+        else if (e.Key == Key.Enter && mode == CaptureMode.Window && surface.HoveredWindow.Handle != 0)
+        {
+            e.Handled = true;
+            PickWindow(surface.HoveredWindow);
+        }
     }
 
-    private void Finish(PixelRect? selection, bool openEditor = false)
+    private void PickWindow(CaptureWindow window)
     {
-        if (result.TrySetResult(new Selection(selection, openEditor)))
+        // Request focus while the overlay still owns the user's click.
+        WindowsCapture.ActivateCaptureWindow(window.Handle);
+        Finish(window.Bounds, window: window.Handle);
+    }
+
+    private void Finish(PixelRect? selection, bool openEditor = false, nint window = 0)
+    {
+        if (result.TrySetResult(new Selection(selection, openEditor, window)))
             Close();
     }
 
@@ -102,22 +125,35 @@ internal sealed class WindowsCaptureOverlay : Window
         private readonly FormattedText hint;
         private readonly IBrush shade;
         private readonly int magnifierPosition;
+        private readonly IReadOnlyList<CaptureWindow>? windows;
         private PixelPoint? pointer;
         private PixelPoint? start;
 
         internal PixelRect Desktop { get; }
+        internal CaptureWindow HoveredWindow => pointer is { } point && windows is not null
+            ? windows.FirstOrDefault(window => window.Bounds.Contains(point))
+            : default;
 
-        internal SelectionSurface(WindowsCaptureOverlay owner, PixelRect desktop, Bitmap preview, DesktopPreferences preferences)
+        internal SelectionSurface(WindowsCaptureOverlay owner, PixelRect desktop, Bitmap preview, DesktopPreferences preferences,
+            IReadOnlyList<CaptureWindow>? windows)
         {
             this.owner = owner;
             Desktop = desktop;
             this.preview = preview;
+            this.windows = windows;
+            pointer = windows is null ? null : WindowsCapture.PointerPosition();
             shade = new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(preferences.OverlayShade, 0, 100) * 255 / 100), 0, 0, 0));
             magnifierPosition = preferences.MagnifierPosition;
-            hint = new FormattedText(UiLanguage.Get(owner.editOnEscape ? "Drag to select · Esc opens editor" : "Drag to select · Esc cancels"),
+            var instruction = owner.mode switch
+            {
+                CaptureMode.Window => "Point at a window and click to capture it · Esc cancels",
+                CaptureMode.Scrolling => "Drag over the part of the page that scrolls · Esc cancels",
+                _ => owner.editOnEscape ? "Drag to select · Esc opens editor" : "Drag to select · Esc cancels"
+            };
+            hint = new FormattedText(UiLanguage.Get(instruction),
                 CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 14, Brushes.White);
             Focusable = true;
-            Cursor = new Cursor(StandardCursorType.None);
+            Cursor = new Cursor(windows is null ? StandardCursorType.None : StandardCursorType.Hand);
             RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
         }
 
@@ -126,6 +162,8 @@ internal sealed class WindowsCaptureOverlay : Window
             var canvas = new Rect(Bounds.Size);
             context.DrawImage(preview, ToView(Desktop));
             context.FillRectangle(shade, canvas);
+            if (HoveredWindow is { Handle: not 0 } window)
+                DrawSelection(context, window.Bounds);
             if (start is null)
             {
                 var monitor = pointer is { } location ? owner.Screens.ScreenFromPoint(location) : owner.Screens.Primary;
@@ -134,19 +172,22 @@ internal sealed class WindowsCaptureOverlay : Window
                 context.DrawRectangle(HintBackground, null, label, 8, 8);
                 context.DrawText(hint, new Point(label.X + 12, label.Y + 6));
             }
-            if (pointer is not { } current)
+            if (windows is not null || pointer is not { } current)
                 return;
 
             if (start is { } anchor && Region(anchor, current) is { Width: > 0, Height: > 0 } selection)
-            {
-                var rect = ToView(selection);
-                context.DrawImage(preview, ToSource(selection), rect);
-                context.DrawRectangle(null, SelectionBorder, rect);
-            }
+                DrawSelection(context, selection);
 
             var marker = ToView(new PixelRect(current.X - 1, current.Y - 1, 2, 2));
             context.FillRectangle(Marker, marker);
             DrawMagnifier(context, current);
+        }
+
+        private void DrawSelection(DrawingContext context, PixelRect selection)
+        {
+            var rect = ToView(selection);
+            context.DrawImage(preview, ToSource(selection), rect);
+            context.DrawRectangle(null, SelectionBorder, rect);
         }
 
         private void DrawMagnifier(DrawingContext context, PixelPoint current)
@@ -197,7 +238,9 @@ internal sealed class WindowsCaptureOverlay : Window
                 owner.Finish(null);
             else if (point.Properties.IsLeftButtonPressed)
             {
-                start = pointer = ToDesktop(point.Position);
+                pointer = ToDesktop(point.Position);
+                if (windows is null)
+                    start = pointer;
                 e.Pointer.Capture(this);
                 InvalidateVisual();
             }
@@ -213,13 +256,28 @@ internal sealed class WindowsCaptureOverlay : Window
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
-            if (start is not { } anchor || e.InitialPressMouseButton != MouseButton.Left)
+            if (e.InitialPressMouseButton != MouseButton.Left)
                 return;
 
+            if (windows is not null)
+            {
+                if (e.Pointer.Captured != this)
+                    return;
+                pointer = ToDesktop(e.GetPosition(this));
+                e.Pointer.Capture(null);
+                if (HoveredWindow is { Handle: not 0 } window)
+                    owner.PickWindow(window);
+                return;
+            }
+            if (start is not { } anchor)
+                return;
             var selection = Region(anchor, ToDesktop(e.GetPosition(this)));
             start = null;
             e.Pointer.Capture(null);
-            if (selection is { Width: > 0, Height: > 0 })
+            var valid = owner.mode == CaptureMode.Scrolling
+                ? selection is { Width: >= 32, Height: >= 48 }
+                : selection is { Width: > 0, Height: > 0 };
+            if (valid)
                 owner.Finish(selection);
             else
                 InvalidateVisual();

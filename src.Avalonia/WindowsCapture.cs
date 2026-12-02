@@ -37,6 +37,8 @@ internal sealed record DesktopSnapshot(PixelRect Bounds, byte[] Png)
     }
 }
 
+internal readonly record struct CaptureWindow(nint Handle, PixelRect Bounds);
+
 [SupportedOSPlatform("windows")]
 internal static class WindowsCapture
 {
@@ -44,21 +46,26 @@ internal static class WindowsCapture
 
     internal static void ExcludeWindowFromCapture(nint hwnd) => SetWindowDisplayAffinity(hwnd, 0x11);
 
-    internal static void FocusScrollArea(PixelRect area)
+    internal static PixelPoint? PointerPosition() =>
+        GetPhysicalCursorPos(out var point) ? new PixelPoint(point.X, point.Y) : null;
+
+    internal static nint ScrollTarget(PixelRect area)
     {
         var point = new NativePoint { X = area.X + area.Width / 2, Y = area.Y + area.Height / 2 };
-        SetCursorPos(point.X, point.Y);
-        var window = GetAncestor(WindowFromPoint(point), 2);
-        if (window != 0)
-            SetForegroundWindow(window);
+        var window = WindowFromPhysicalPoint(point);
+        return IsCaptureWindow(GetAncestor(window, 2), requireTitle: false) ? window : 0;
     }
 
-    internal static bool ScrollDown(PixelRect area)
+    internal static bool ScrollDown(nint target, PixelRect area)
     {
-        if (!GetCursorPos(out var mouse) || !area.Contains(new PixelPoint(mouse.X, mouse.Y)))
+        // Resolve the point again so a moved or covered window cannot receive stray scrolling.
+        if (target == 0 || ScrollTarget(area) != target)
             return false;
-        mouse_event(0x0800, 0, 0, unchecked((uint)-120), 0);
-        return true;
+        var x = area.X + area.Width / 2;
+        var y = area.Y + area.Height / 2;
+        const uint mouseWheel = 0x020A;
+        const uint wheelDown = (uint)unchecked((ushort)-120) << 16;
+        return PostMessage(target, mouseWheel, wheelDown, (nint)((y & 0xffff) << 16 | (x & 0xffff)));
     }
 
     internal static void ApplyLoginSetting(bool enabled)
@@ -83,30 +90,60 @@ internal static class WindowsCapture
     internal static Task<DesktopSnapshot> SnapshotAsync(CancellationToken cancellationToken, bool cursor = false) =>
         Task.Run(() => Snapshot(null, cursor), cancellationToken);
 
-    internal static nint GetCaptureWindow(nint editor)
+    internal static List<CaptureWindow> CaptureWindows(PixelRect desktop)
     {
-        var hwnd = GetForegroundWindow();
-        const uint rootOwner = 3;
-        if (hwnd != editor && GetAncestor(hwnd, rootOwner) != editor)
-            return hwnd;
-
-        const uint nextInZOrder = 2;
-        for (hwnd = GetWindow(editor, nextInZOrder); hwnd != 0; hwnd = GetWindow(hwnd, nextInZOrder))
+        var windows = new List<CaptureWindow>();
+        EnumWindows((hwnd, _) =>
         {
-            if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && GetWindowTextLength(hwnd) > 0 &&
-                (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) != 0 || cloaked == 0))
-                return hwnd;
-        }
-        return 0;
+            if (IsCaptureWindow(hwnd, requireTitle: true) && TryWindowBounds(hwnd) is { } bounds &&
+                bounds.Intersect(desktop) is { Width: > 0, Height: > 0 } visible)
+                windows.Add(new CaptureWindow(hwnd, visible));
+            return true;
+        }, 0);
+        return windows;
     }
 
-    internal static PixelRect WindowBounds(nint hwnd)
+    internal static bool ActivateCaptureWindow(nint hwnd) =>
+        IsCaptureWindow(hwnd, requireTitle: true) && (GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd));
+
+    internal static PixelRect ForegroundWindowBounds(nint hwnd) =>
+        (GetForegroundWindow() == hwnd ? TryWindowBounds(hwnd) : null) ??
+        throw new InvalidOperationException("No active window is available to capture.");
+
+    private static bool IsCaptureWindow(nint hwnd, bool requireTitle)
+    {
+        GetWindowThreadProcessId(hwnd, out var process);
+        return process != 0 && process != Environment.ProcessId && hwnd != GetShellWindow() &&
+            IsWindowVisible(hwnd) && !IsIconic(hwnd) && (!requireTitle || GetWindowTextLength(hwnd) > 0) &&
+            (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) != 0 || cloaked == 0);
+    }
+
+    private static PixelRect? TryWindowBounds(nint hwnd)
     {
         if (hwnd == 0 ||
             (DwmGetWindowAttribute(hwnd, 9, out NativeRect rect, Marshal.SizeOf<NativeRect>()) != 0 &&
             !GetWindowRect(hwnd, out rect)) || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
-            throw new InvalidOperationException("No active window is available to capture.");
+            return null;
         return new PixelRect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    internal static void SetCaptureFrame(nint hwnd, PixelSize size, int stroke)
+    {
+        var outer = CreateRectRgn(0, 0, size.Width + 2 * stroke, size.Height + 2 * stroke);
+        var inner = CreateRectRgn(stroke, stroke, size.Width + stroke, size.Height + stroke);
+        try
+        {
+            const int difference = 4;
+            if (outer == 0 || inner == 0 || CombineRgn(outer, outer, inner, difference) == 0 ||
+                SetWindowRgn(hwnd, outer, true) == 0)
+                throw new InvalidOperationException("Could not show the recording frame.");
+            outer = 0; // Windows owns the region after SetWindowRgn succeeds.
+        }
+        finally
+        {
+            if (outer != 0) DeleteObject(outer);
+            if (inner != 0) DeleteObject(inner);
+        }
     }
 
     internal static void MoveOverlay(nint hwnd, PixelRect bounds)
@@ -214,25 +251,30 @@ internal static class WindowsCapture
     private static extern bool SetWindowDisplayAffinity(nint hwnd, uint affinity);
 
     [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out NativePoint point);
+    private static extern bool GetPhysicalCursorPos(out NativePoint point);
 
     [DllImport("user32.dll")]
-    private static extern bool SetCursorPos(int x, int y);
-
-    [DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(NativePoint point);
+    private static extern nint WindowFromPhysicalPoint(NativePoint point);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(nint hwnd);
 
     [DllImport("user32.dll")]
-    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, nuint extra);
+    private static extern bool PostMessage(nint hwnd, uint message, nuint wParam, nint lParam);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll")]
-    private static extern nint GetWindow(nint hwnd, uint command);
+    private static extern nint GetShellWindow();
+
+    private delegate bool EnumWindow(nint hwnd, nint parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindow callback, nint parameter);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint process);
 
     [DllImport("user32.dll")]
     private static extern nint GetAncestor(nint hwnd, uint flags);
@@ -281,6 +323,15 @@ internal static class WindowsCapture
 
     [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(nint value);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    private static extern int CombineRgn(nint destination, nint first, nint second, int mode);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
 
     [DllImport("user32.dll")]
     private static extern bool MessageBeep(uint type);

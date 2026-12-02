@@ -35,23 +35,23 @@ internal sealed partial class EditorWindow
             return;
 
         var bytes = isCurrent
-            ? Surface.Document!.Export(Surface.ExportRegion)
+            ? gifPlayback?.Data ?? Surface.Document!.Export(Surface.ExportRegion)
             : await File.ReadAllBytesAsync(entry.Path, closing.Token);
 
         switch (action)
         {
             case HistoryImageAction.Open:
-                ShowImage(bytes);
+                ShowImage(bytes, preserveGif: entry.IsGif);
                 historyEntry = entry;
                 break;
             case HistoryImageAction.Copy:
                 await CopyImageWithStatusAsync(bytes);
                 break;
             case HistoryImageAction.Pin:
-                ShowPinnedImage(bytes);
+                ShowPinnedImage(bytes, preserveGif: entry.IsGif);
                 break;
             case HistoryImageAction.Save:
-                await SaveImageAsync(bytes);
+                await SaveImageAsync(bytes, gif: entry.IsGif);
                 break;
             case HistoryImageAction.RecognizeText:
                 await RecognizeImageTextAsync(bytes);

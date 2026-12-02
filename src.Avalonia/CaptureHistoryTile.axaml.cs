@@ -83,6 +83,7 @@ internal sealed partial class CaptureHistoryTile : UserControl
 
     internal void UpdateSelection()
     {
+        GifBadge.IsVisible = DataContext is CaptureHistory.Entry { IsGif: true };
         var marked = DataContext is CaptureHistory.Entry entry && Panel?.IsMarked(entry) == true;
         // The thumbnail alone does not say when it was taken.
         ToolTip.SetTip(this, DataContext is CaptureHistory.Entry capture ? UiLanguage.Format("Captured {0}", capture) : null);
