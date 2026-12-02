@@ -11,6 +11,7 @@ internal sealed class DesktopPreferences
     private static string FilePath => Path.Combine(Storage, "settings.json");
 
     public bool SilentCapture { get; set; }
+    public bool ShowCaptureQuickCard { get; set; }
     public bool SilentSaveToFolder { get; set; }
     public bool CaptureHistory { get; set; } = true;
     public int HistoryLimit { get; set; }

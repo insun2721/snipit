@@ -38,6 +38,7 @@ internal sealed partial class EditorWindow : Window
     private bool busy;
     private GifRecordingWindow? recording;
     private Window? captureToast;
+    private CaptureQuickCard? quickCaptureCard;
     internal bool IsBusy => busy;
     internal bool SilentCapture => preferences.SilentCapture;
     internal bool StartInTray => preferences.StartInTray;
@@ -156,6 +157,7 @@ internal sealed partial class EditorWindow : Window
         {
             closing.Cancel();
             statusTimer.Stop();
+            CloseCaptureNotifications();
             ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
@@ -381,6 +383,7 @@ internal sealed partial class EditorWindow : Window
                     UiLanguage.Apply(pin);
                 if (captureToast is { } toast)
                     UiLanguage.Apply(toast);
+                quickCaptureCard?.Close();
                 UpdateToolOptions();
                 SetShortcutStatus(shortcutNote);
                 InterfaceLanguageChanged?.Invoke();

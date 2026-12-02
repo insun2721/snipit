@@ -27,7 +27,13 @@ internal sealed class SettingsWindow : Window
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false,
             [!TextBlock.ForegroundProperty] = Palette.Brush("SnipDangerBrush") };
 
-        var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
+        var afterCapture = new ComboBox
+        {
+            ItemsSource = new[] { "Open in editor", "Quick card", "Copy captures without opening the editor" }
+                .Select(UiLanguage.Get).ToArray(),
+            SelectedIndex = preferences.SilentCapture ? 2 : preferences.ShowCaptureQuickCard ? 1 : 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
         var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
         var history = Check("Keep capture history", preferences.CaptureHistory);
         var historyLimit = new NumericUpDown
@@ -101,7 +107,7 @@ internal sealed class SettingsWindow : Window
         general.Add(startInTray);
         AddSection("General", general.ToArray());
 
-        var capture = new List<Control> { silent, autoCopy, autoPin };
+        var capture = new List<Control> { Setting("After capture", afterCapture, 230), autoCopy, autoPin };
         if (windows)
         {
             capture.AddRange([cursor, sound, Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe),
@@ -283,7 +289,8 @@ internal sealed class SettingsWindow : Window
                 captures[mode] = binding;
             }
 
-            preferences.SilentCapture = silent.IsChecked == true;
+            preferences.SilentCapture = afterCapture.SelectedIndex == 2;
+            preferences.ShowCaptureQuickCard = afterCapture.SelectedIndex == 1;
             preferences.SilentSaveToFolder = silentSave.IsChecked == true;
             preferences.CaptureHistory = history.IsChecked == true;
             preferences.HistoryLimit = (int)(historyLimit.Value ?? preferences.HistoryLimit);
