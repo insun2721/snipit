@@ -141,6 +141,7 @@ internal sealed partial class EditorWindow : Window
         SettingsButton.Click += (_, _) => ShowSettings();
         UpdatesItem.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         UpdatesItem.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
+        UpdateButton.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
         Opened += async (_, _) =>
         {
             if (initialized)
@@ -360,7 +361,7 @@ internal sealed partial class EditorWindow : Window
             var oldLogin = preferences.RunAtLogin;
             var oldLanguage = preferences.KoreanInterface;
             var oldHistoryLimit = preferences.HistoryLimit;
-            if (!await new SettingsWindow(preferences) { Icon = Icon }.ShowDialog<bool>(this))
+            if (!await new SettingsWindow(preferences, ShowUpdatesAsync) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
             if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
             {
@@ -378,6 +379,7 @@ internal sealed partial class EditorWindow : Window
             {
                 UiLanguage.Korean = preferences.KoreanInterface;
                 UiLanguage.Apply(this);
+                RefreshUpdateIndicator();
                 HistoryPanel.RefreshLanguage();
                 foreach (var pin in pinnedImages)
                     UiLanguage.Apply(pin);
@@ -650,6 +652,7 @@ internal sealed partial class EditorWindow : Window
     private void UpdateButtons()
     {
         CaptureButton.IsEnabled = CaptureModesButton.IsEnabled = OpenItem.IsEnabled = !busy;
+        UpdateButton.IsEnabled = UpdatesItem.IsEnabled = !busy;
         HeaderModes.IsEnabled = HomeModes.IsEnabled = HomeOpenButton.IsEnabled = !busy;
         HistoryPanel.IsEnabled = !busy;
         Surface.IsEnabled = ZoomBar.IsEnabled = !busy;

@@ -14,7 +14,7 @@ namespace SnipIt.Desktop;
 
 internal sealed class SettingsWindow : Window
 {
-    internal SettingsWindow(DesktopPreferences preferences)
+    internal SettingsWindow(DesktopPreferences preferences, Func<Window, Action<string>, CancellationToken, Task> checkForUpdates)
     {
         Title = UiLanguage.Get("SnipIt settings");
         Classes.Add("secondary");
@@ -148,7 +148,34 @@ internal sealed class SettingsWindow : Window
         AddSection("Saving", Setting("Save folder", folderRow, 276), Setting("Default output format", formats), silentSave);
         AddSection("Capture history", history, historyLimitRow, historyLimitHint);
         if (GitHubUpdateClient.PlatformAsset is not null)
-            AddSection("Updates", updates, autoDownload);
+        {
+            var checkNow = new Button { Content = "Check now", Classes = { "dialogAction" } };
+            var updateStatus = Hint("");
+            var manualCheck = new StackPanel
+            {
+                Spacing = 6,
+                Children = { Setting("Check for updates", checkNow), updateStatus }
+            };
+            checkNow.Click += async (_, _) =>
+            {
+                using var cancellation = new CancellationTokenSource();
+                void CancelCheck(object? sender, EventArgs args) => cancellation.Cancel();
+                Closed += CancelCheck;
+                checkNow.IsEnabled = false;
+                try
+                {
+                    await checkForUpdates(this, message => updateStatus.Text = UiLanguage.Get(message), cancellation.Token);
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+                catch (Exception exception) { updateStatus.Text = exception.Message; }
+                finally
+                {
+                    Closed -= CancelCheck;
+                    checkNow.IsEnabled = true;
+                }
+            };
+            AddSection("Updates", updates, autoDownload, manualCheck);
+        }
         AddSection("About", Setting("Version", Label(typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "")));
 
         var search = new TextBox { PlaceholderText = "Search settings", Width = 380,

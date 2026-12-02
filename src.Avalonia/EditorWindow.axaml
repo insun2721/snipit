@@ -143,6 +143,17 @@
     <Style Selector="Button.headerAction Path.lineIcon, TextBlock.headerLabel">
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.headerUpdate">
+      <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentOutlineBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SnipAccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.headerUpdate Path.lineIcon">
+      <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
+    </Style>
+    <Style Selector="Window.narrow TextBlock.updateHeaderLabel">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="Window.tight TextBlock.headerLabel">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -257,6 +268,12 @@
                         AutomationProperties.Name="Show or hide capture history" ToolTip.Tip="Show or hide capture history">
             <Path Classes="lineIcon" Data="{StaticResource HistoryIcon}" />
           </ToggleButton>
+          <Button x:Name="UpdateButton" Classes="action headerAction headerUpdate" IsVisible="False">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="lineIcon" Data="{StaticResource UpdateIcon}" />
+              <TextBlock x:Name="UpdateButtonLabel" Classes="updateHeaderLabel" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button x:Name="SettingsButton" Classes="action" Width="34" Padding="0" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
             <Path Classes="lineIcon" Data="{StaticResource SettingsIcon}" />
           </Button>

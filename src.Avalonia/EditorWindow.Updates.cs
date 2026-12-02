@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -12,6 +13,7 @@ internal sealed partial class EditorWindow
     private static Version CurrentVersion => typeof(EditorWindow).Assembly.GetName().Version
         ?? throw new InvalidOperationException("The build version is unavailable.");
     private bool updateCheckRunning;
+    private string? availableUpdateTag;
     private PreparedUpdate? autoDownloadedUpdate;
 
     private async Task CheckUpdatesInBackgroundAsync(CancellationToken cancellationToken)
@@ -29,12 +31,13 @@ internal sealed partial class EditorWindow
                     var release = await new GitHubUpdateClient(UpdateHttp).CheckAsync(CurrentVersion, cancellationToken);
                     if (release is not null)
                     {
-                        UpdatesItem.Header = $"{UiLanguage.Get("Update available")} ({release.Tag})";
+                        availableUpdateTag = release.Tag;
+                        RefreshUpdateIndicator();
                         if (preferences.AutoDownloadUpdates)
                         {
                             autoDownloadedUpdate = await DownloadUpdateAsync(new GitHubUpdateClient(UpdateHttp), release,
                                 null, cancellationToken);
-                            UpdatesItem.Header = $"{UiLanguage.Get("Update downloaded")} ({release.Tag})";
+                            RefreshUpdateIndicator();
                         }
                         break;
                     }
@@ -51,19 +54,36 @@ internal sealed partial class EditorWindow
         finally { updateCheckRunning = false; }
     }
 
-    private async Task ShowUpdatesAsync()
+    private void RefreshUpdateIndicator()
     {
-        var token = closing.Token;
+        var hasUpdate = availableUpdateTag is not null;
+        var label = hasUpdate && autoDownloadedUpdate?.Release.Tag == availableUpdateTag
+            ? "Update downloaded" : "Update available";
+        var title = hasUpdate ? $"{UiLanguage.Get(label)} ({availableUpdateTag})" : UiLanguage.Get("Check for updates");
+        UpdatesItem.Header = title;
+        UpdateButton.IsVisible = hasUpdate;
+        UpdateButtonLabel.Text = UiLanguage.Get(label);
+        ToolTip.SetTip(UpdateButton, title);
+        AutomationProperties.SetName(UpdateButton, title);
+    }
+
+    private Task ShowUpdatesAsync() => ShowUpdatesAsync(this, message => SetStatus(message), closing.Token);
+
+    private async Task ShowUpdatesAsync(Window owner, Action<string> report, CancellationToken token)
+    {
         var client = new GitHubUpdateClient(UpdateHttp);
-        SetStatus("Checking for SnipIt updates…");
+        report("Checking for SnipIt updates…");
         var release = await client.CheckAsync(CurrentVersion, token);
+        token.ThrowIfCancellationRequested();
+        availableUpdateTag = release?.Tag;
+        RefreshUpdateIndicator();
         if (release is null)
         {
-            SetStatus("SnipIt is up to date.");
+            report("SnipIt is up to date.");
             return;
         }
 
-        SetStatus("");
+        report("");
         var notes = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
             Text = $"SnipIt {release.Tag}\n\n{release.Notes}" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -132,7 +152,7 @@ internal sealed partial class EditorWindow
                 install.IsEnabled = true;
             }
         };
-        await dialog.ShowDialog(this);
+        await dialog.ShowDialog(owner);
     }
 
     private string DownloadStatus(PreparedUpdate update, bool canInstall)

@@ -42,6 +42,7 @@ internal static class UiLanguage
         ["Settings"] = "설정", ["Exit SnipIt"] = "SnipIt 종료", ["Capture history"] = "캡처 기록",
         ["Recognize text (OCR)"] = "텍스트 인식 (OCR)", ["Fit image to window"] = "창에 맞추기",
         ["Actual size (100%)"] = "실제 크기 (100%)", ["Check for updates"] = "업데이트 확인",
+        ["Check now"] = "지금 확인",
         ["Drag an edge or corner, or draw a new area."] = "가장자리·모서리를 드래그하거나 새 영역을 지정하세요.",
         ["Drag diagonally to draw a rectangle."] = "대각선 방향으로 드래그해 사각형을 그리세요.",
         ["Drag from the tail to the arrow tip."] = "화살표의 시작점에서 끝점까지 드래그하세요.",
