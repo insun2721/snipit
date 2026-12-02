@@ -13,12 +13,12 @@ internal static class ScrollingCaptureWindow
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var image = await Task.Run(() => new ScrollingImage(first), cancellationToken);
         var summary = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        var automatic = new Button { Content = UiLanguage.Get("Auto scroll") };
-        var finish = new Button { Content = UiLanguage.Get("Finish") };
-        var cancel = new Button { Content = UiLanguage.Get("Cancel") };
+        var automatic = new Button { Content = UiLanguage.Get("Auto scroll"), Classes = { "dialogAction" } };
+        var finish = new Button { Content = UiLanguage.Get("Finish"), Classes = { "dialogAction", "primary" } };
+        var cancel = new Button { Content = UiLanguage.Get("Cancel"), Classes = { "dialogAction" } };
         var toolbar = new Window
         {
-            Title = "SnipIt — Scrolling capture",
+            Title = "SnipIt — Scrolling capture", Classes = { "secondary" },
             Width = 460,
             Height = 52,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -29,7 +29,7 @@ internal static class ScrollingCaptureWindow
             CanResize = false,
             Content = new Border
             {
-                [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"), Padding = new Thickness(9),
+                Classes = { "secondaryPanel" }, Padding = new Thickness(8),
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7,
                     Children = { automatic, finish, cancel, summary } }
             }

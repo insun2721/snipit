@@ -26,7 +26,6 @@ internal sealed partial class EditorWindow : Window
     private readonly CancellationTokenSource closing = new();
     private readonly DesktopPreferences preferences = DesktopPreferences.Load();
     private readonly Dictionary<EditorTool, ToggleButton> toolButtons = [];
-    private readonly Dictionary<EditorTool, Border> toolKeyBadges = [];
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private string shortcutNote = "";
     private Bitmap? clipboardBitmap;
@@ -39,6 +38,7 @@ internal sealed partial class EditorWindow : Window
     private bool busy;
     private GifRecordingWindow? recording;
     private Window? captureToast;
+    private CaptureQuickCard? quickCaptureCard;
     internal bool IsBusy => busy;
     internal bool SilentCapture => preferences.SilentCapture;
     internal bool StartInTray => preferences.StartInTray;
@@ -56,7 +56,6 @@ internal sealed partial class EditorWindow : Window
             ? "avares://SnipIt-Avalonia/Assets/icon.ico"
             : "avares://SnipIt-Avalonia/Assets/brand-icon.png")))
             Icon = new WindowIcon(icon);
-        CaptureShortcutLabel.Text = OperatingSystem.IsMacOS() ? "⌘⇧C" : "Ctrl+Shift+C";
         InitializeStrokeColors();
         var widths = new[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48 }
             .Select(pixels => new StrokeWidthOption(pixels)).ToArray();
@@ -67,8 +66,12 @@ internal sealed partial class EditorWindow : Window
         InitializeInlineText();
         InitializeImageContextMenu();
         InitializeTools();
+        InitializeCaptureModes();
+        UiChrome.AddMenuIcons((MenuFlyout)CaptureModesButton.Flyout!);
+        UiChrome.AddMenuIcons((MenuFlyout)MoreButton.Flyout!);
 
         var windowsCaptureModes = OperatingSystem.IsWindows();
+        HomeOpenButton.Click += async (_, _) => await RunAsync(OpenAsync);
         RegionModeItem.IsVisible = DesktopModeItem.IsVisible = WindowModeItem.IsVisible =
             GifModeItem.IsVisible = ScrollingModeItem.IsVisible = windowsCaptureModes;
         PinCaptureModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region, pin: true);
@@ -78,7 +81,7 @@ internal sealed partial class EditorWindow : Window
         WindowModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Window);
         GifModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Gif);
         ScrollingModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Scrolling);
-        OpenButton.Click += async (_, _) => await RunAsync(OpenAsync);
+        OpenItem.Click += async (_, _) => await RunAsync(OpenAsync);
         UndoButton.Click += (_, _) => StepHistory(redo: false);
         RedoButton.Click += (_, _) => StepHistory(redo: true);
         ApplyCropButton.Click += (_, _) => ApplyCrop();
@@ -101,7 +104,8 @@ internal sealed partial class EditorWindow : Window
         SizeChanged += (_, e) =>
         {
             Classes.Set("compact", e.NewSize.Height < 500);
-            Classes.Set("narrow", e.NewSize.Width < 840);
+            Classes.Set("narrow", e.NewSize.Width < 920);
+            Classes.Set("tight", e.NewSize.Width < 760);
         };
         CopyButton.Click += async (_, _) => await RunAsync(CopyAsync);
         SaveButton.Click += async (_, _) => await RunAsync(SaveAsync);
@@ -111,8 +115,10 @@ internal sealed partial class EditorWindow : Window
         PinClipboardItem.Click += async (_, _) => await PinClipboardImageAsync();
         ClosePinsItem.Click += (_, _) => ClosePinnedImages();
         HistoryItem.Click += (_, _) => SetHistoryVisible(!HistoryRail.IsVisible);
+        HistoryToggleButton.Click += (_, _) => SetHistoryVisible(HistoryToggleButton.IsChecked == true);
         ShortcutsItem.Click += async (_, _) => await RunAsync(ShowShortcutsAsync);
         var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        OpenItem.InputGesture = new KeyGesture(Key.O, command);
         PinImageItem.InputGesture = new KeyGesture(Key.P, command | KeyModifiers.Shift);
         HistoryItem.InputGesture = new KeyGesture(Key.H, command | KeyModifiers.Shift);
         FitItem.InputGesture = new KeyGesture(Key.D0, command);
@@ -132,9 +138,10 @@ internal sealed partial class EditorWindow : Window
         ZoomActualButton.Click += (_, _) => Surface.SetFit(false);
         ZoomOutButton.Click += (_, _) => Surface.StepZoom(-1);
         ZoomInButton.Click += (_, _) => Surface.StepZoom(1);
-        SettingsItem.Click += (_, _) => ShowSettings();
+        SettingsButton.Click += (_, _) => ShowSettings();
         UpdatesItem.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         UpdatesItem.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
+        UpdateButton.Click += async (_, _) => await RunAsync(ShowUpdatesAsync);
         Opened += async (_, _) =>
         {
             if (initialized)
@@ -151,6 +158,7 @@ internal sealed partial class EditorWindow : Window
         {
             closing.Cancel();
             statusTimer.Stop();
+            CloseCaptureNotifications();
             ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
@@ -172,14 +180,15 @@ internal sealed partial class EditorWindow : Window
     private static string WithShortcut(string label, string shortcut) =>
         shortcut.Length == 0 ? UiLanguage.Get(label) : $"{UiLanguage.Get(label)} ({shortcut})";
 
-    // Tooltips and key badges are composed from a label and the current binding, so they are rebuilt
-    // whenever the language or the shortcuts change instead of being translated in place.
+    // Tooltips are rebuilt from the current language and key bindings.
     private void UpdateShortcutHints()
     {
-        var capture = CaptureShortcutLabel.Text ?? "";
-        ShortcutBadge.IsVisible = capture.Length != 0;
-        ToolTip.SetTip(CaptureButton, WithShortcut("Select area", capture));
-        ToolTip.SetTip(OpenButton, WithShortcut("Open image", CommandKey("O")));
+        ToolTip.SetTip(CaptureButton, WithShortcut(OperatingSystem.IsWindows() ? "Select area" : "Capture",
+            CaptureShortcut(CaptureMode.Region)));
+        UpdateCaptureModeHints();
+        ToolTip.SetTip(HomeOpenButton, WithShortcut("Open image", CommandKey("O")));
+        ToolTip.SetTip(HistoryToggleButton, WithShortcut("Show or hide capture history",
+            OperatingSystem.IsMacOS() ? "⌘⇧H" : "Ctrl+Shift+H"));
         ToolTip.SetTip(CopyButton, WithShortcut("Copy", CommandKey("C")));
         ToolTip.SetTip(SaveButton, WithShortcut("Save as…", CommandKey("S")));
         ToolTip.SetTip(UndoButton, WithShortcut("Undo", CommandKey("Z")));
@@ -194,56 +203,6 @@ internal sealed partial class EditorWindow : Window
                 ? assigned.ToString() : "";
             var name = AutomationProperties.GetName(button) ?? "";
             ToolTip.SetTip(button, key.Length == 0 ? name : $"{name} ({key})");
-            if (toolKeyBadges.TryGetValue(tool, out var badge))
-            {
-                badge.IsVisible = key.Length != 0;
-                ((TextBlock)badge.Child!).Text = key;
-            }
-        }
-    }
-
-    private void InitializeTools()
-    {
-        toolButtons.Add(EditorTool.Crop, CropButton);
-        toolButtons.Add(EditorTool.Rectangle, RectangleButton);
-        toolButtons.Add(EditorTool.Arrow, ArrowButton);
-        toolButtons.Add(EditorTool.Pencil, PencilButton);
-        foreach (var (tool, name, glyph, tile) in new[]
-        {
-            (EditorTool.Line, "Line", "╱", "SnipAccentWashBrush"), (EditorTool.Ellipse, "Ellipse", "◯", "SnipTintRoseBrush"),
-            (EditorTool.Text, "Text", "T", "SnipTintMintBrush"), (EditorTool.Highlight, "Highlighter", "▰", "SnipTintAmberBrush"),
-            (EditorTool.Mosaic, "Mosaic", "▦", "SnipTintVioletBrush"), (EditorTool.Blur, "Blur", "◌", "SnipTintSlateBrush")
-        })
-        {
-            var icon = new Border
-            {
-                Classes = { "toolTile" }, [!Border.BackgroundProperty] = Palette.Brush(tile),
-                Child = new TextBlock { Text = glyph, FontSize = 18, FontWeight = FontWeight.Medium,
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-            };
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                Children = { icon, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } } };
-            var button = new ToggleButton { Classes = { "action", "tool" }, Content = content };
-            AutomationProperties.SetName(button, name);
-            ExtraTools.Children.Add(button);
-            toolButtons.Add(tool, button);
-        }
-        foreach (var (tool, button) in toolButtons)
-        {
-            button.Click += (_, _) => SelectTool(button.IsChecked == true ? tool : EditorTool.None);
-            if (button.Content is not Control label)
-                continue;
-            // Show the tool's key next to its name so the shortcut is visible without opening Settings.
-            var badge = new Border
-            {
-                Classes = { "keyBadge" }, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
-                Child = new TextBlock { FontSize = 11, FontWeight = FontWeight.Medium }
-            };
-            button.Content = null;
-            DockPanel.SetDock(badge, Dock.Right);
-            button.Content = new DockPanel { Children = { badge, label } };
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            toolKeyBadges.Add(tool, badge);
         }
     }
 
@@ -402,7 +361,7 @@ internal sealed partial class EditorWindow : Window
             var oldLogin = preferences.RunAtLogin;
             var oldLanguage = preferences.KoreanInterface;
             var oldHistoryLimit = preferences.HistoryLimit;
-            if (!await new SettingsWindow(preferences) { Icon = Icon }.ShowDialog<bool>(this))
+            if (!await new SettingsWindow(preferences, ShowUpdatesAsync) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
             if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
             {
@@ -420,11 +379,13 @@ internal sealed partial class EditorWindow : Window
             {
                 UiLanguage.Korean = preferences.KoreanInterface;
                 UiLanguage.Apply(this);
+                RefreshUpdateIndicator();
                 HistoryPanel.RefreshLanguage();
                 foreach (var pin in pinnedImages)
                     UiLanguage.Apply(pin);
                 if (captureToast is { } toast)
                     UiLanguage.Apply(toast);
+                quickCaptureCard?.Close();
                 UpdateToolOptions();
                 SetShortcutStatus(shortcutNote);
                 InterfaceLanguageChanged?.Invoke();
@@ -444,8 +405,9 @@ internal sealed partial class EditorWindow : Window
         if (visible)
             SaveCurrentHistory();
         HistoryRail.IsVisible = visible;
+        HistoryToggleButton.IsChecked = visible;
         if (visible)
-            HistoryPanel.Reload();
+            HistoryPanel.Reload(historyEntry);
     }
 
     private bool SavePreferences()
@@ -478,8 +440,6 @@ internal sealed partial class EditorWindow : Window
             item.InputGesture = WindowsCaptureShortcuts.TryParse(preferences.CaptureKeys[mode], out var gesture, out _)
                 ? gesture : null;
         }
-        CaptureShortcutLabel.Text = preferences.CaptureKeys[CaptureMode.Region];
-        UpdateShortcutHints();
         if (TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
             return;
         windowsShortcuts?.Dispose();
@@ -691,10 +651,13 @@ internal sealed partial class EditorWindow : Window
 
     private void UpdateButtons()
     {
-        CaptureButton.IsEnabled = CaptureModesButton.IsEnabled = OpenButton.IsEnabled = !busy;
+        CaptureButton.IsEnabled = CaptureModesButton.IsEnabled = OpenItem.IsEnabled = !busy;
+        UpdateButton.IsEnabled = UpdatesItem.IsEnabled = !busy;
+        HeaderModes.IsEnabled = HomeModes.IsEnabled = HomeOpenButton.IsEnabled = !busy;
         HistoryPanel.IsEnabled = !busy;
         Surface.IsEnabled = ZoomBar.IsEnabled = !busy;
         var document = Surface.Document;
+        EditToolbar.IsVisible = document is not null;
         var canEdit = !busy && document is not null;
         foreach (var button in toolButtons.Values)
             button.IsEnabled = canEdit;

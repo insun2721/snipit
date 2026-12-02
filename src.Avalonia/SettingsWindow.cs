@@ -6,29 +6,34 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using SnipIt.Services;
 
 namespace SnipIt.Desktop;
 
 internal sealed class SettingsWindow : Window
 {
-    internal SettingsWindow(DesktopPreferences preferences)
+    internal SettingsWindow(DesktopPreferences preferences, Func<Window, Action<string>, CancellationToken, Task> checkForUpdates)
     {
         Title = UiLanguage.Get("SnipIt settings");
-        this[!ForegroundProperty] = Palette.Brush("SnipTextBrush");
-        FontSize = 13;
-        Width = 520;
-        Height = 640;
-        MinWidth = 420;
-        MinHeight = 360;
+        Classes.Add("secondary");
+        Width = 820;
+        Height = 660;
+        MinWidth = 640;
+        MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var windows = OperatingSystem.IsWindows();
-        var options = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 14, 0) };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false,
             [!TextBlock.ForegroundProperty] = Palette.Brush("SnipDangerBrush") };
 
-        var silent = Check("Copy captures without opening the editor", preferences.SilentCapture);
+        var afterCapture = new ComboBox
+        {
+            ItemsSource = new[] { "Open in editor", "Quick card", "Copy captures without opening the editor" }
+                .Select(UiLanguage.Get).ToArray(),
+            SelectedIndex = preferences.SilentCapture ? 2 : preferences.ShowCaptureQuickCard ? 1 : 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
         var silentSave = Check("Save from the silent notification directly to the folder", preferences.SilentSaveToFolder);
         var history = Check("Keep capture history", preferences.CaptureHistory);
         var historyLimit = new NumericUpDown
@@ -49,7 +54,6 @@ internal sealed class SettingsWindow : Window
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
         var updates = Check("Check for SnipIt updates", preferences.CheckUpdates);
         var autoDownload = Check("Download updates automatically", preferences.AutoDownloadUpdates);
-        updates.IsVisible = autoDownload.IsVisible = GitHubUpdateClient.PlatformAsset is not null;
         var language = new ComboBox { ItemsSource = new[] { "English", "한국어" },
             SelectedIndex = preferences.KoreanInterface ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var theme = new ComboBox { ItemsSource = new[] { "System", "Light", "Dark" }.Select(UiLanguage.Get).ToArray(),
@@ -59,7 +63,7 @@ internal sealed class SettingsWindow : Window
         Closed += (_, _) => Palette.Apply(preferences.Theme);
         var directory = new TextBox { Text = preferences.SaveDirectory, PlaceholderText = "Default save folder" };
         AutomationProperties.SetName(directory, "Save folder");
-        var browse = new Button { Content = "Browse…" };
+        var browse = new Button { Content = "Browse…", Classes = { "dialogAction" } };
         browse.Click += async (_, _) =>
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Get("Choose where to save captures") });
@@ -85,40 +89,47 @@ internal sealed class SettingsWindow : Window
             FormatString = "0", ParsingNumberStyle = NumberStyles.Integer };
         var skip = Check("Combine duplicate GIF frames", preferences.SkipDuplicateGifFrames);
 
-        // Both names are shown so the language can be found again from either interface.
-        options.Children.Add(Setting("Language · 언어", language));
-        options.Children.Add(Setting("Theme", theme));
-        Section(options, "Capture and editing", silent, silentSave, autoCopy, autoPin);
+        var sections = new List<(string Name, StackPanel Panel, Control[] Rows)>();
+        void AddSection(string name, params Control[] controls)
+        {
+            var rows = controls.Select(control => control is ToggleSwitch toggle
+                ? Setting(AutomationProperties.GetName(toggle)!, toggle, 82) : control).ToArray();
+            var panel = new StackPanel { Margin = new Thickness(28, 20, 28, 24), MaxWidth = 760 };
+            panel.Children.Add(new TextBlock { Text = name, Classes = { "sectionHeading" }, Margin = new Thickness(0, 0, 0, 8) });
+            foreach (var row in rows)
+                panel.Children.Add(row is TextBlock ? row : new Border { Classes = { "settingsRow" }, Child = row });
+            sections.Add((name, panel, panel.Children.Skip(1).ToArray()));
+        }
+
+        var general = new List<Control> { Setting("Interface language", language), Setting("Theme", theme) };
         if (windows)
-            Add(options, cursor, sound);
-        Add(options, fit);
-        Section(options, "Capture history", history, historyLimitRow, historyLimitHint);
-        Section(options, "Saving", Label("Save folder"), folderRow, Setting("Default output format", formats));
-        // These only take effect on Windows, so other systems do not list them.
+            general.Add(runAtLogin);
+        general.Add(startInTray);
+        AddSection("General", general.ToArray());
+
+        var capture = new List<Control> { Setting("After capture", afterCapture, 230), autoCopy, autoPin };
         if (windows)
         {
-            Section(options, "Area selection", Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe));
-            Section(options, "GIF recording", Setting("GIF frames per second", fps),
-                Setting("GIF time limit (seconds)", duration), skip);
+            capture.AddRange([cursor, sound, Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe),
+                Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
         }
-        Section(options, "Startup and updates", startInTray);
-        if (windows)
-            Add(options, runAtLogin);
-        Add(options, updates, autoDownload);
+        AddSection("Capture", capture.ToArray());
+        AddSection("Edit", fit);
 
+        var shortcuts = new List<Control>();
         var captureKeys = new Dictionary<CaptureMode, TextBox>();
         if (windows)
         {
-            Section(options, "Global capture shortcuts", Hint("Click a box and press the keys to use. Backspace clears it."));
+            shortcuts.AddRange([SectionLabel("Global capture shortcuts"), Hint("Click a box and press the keys to use. Backspace clears it.")]);
             foreach (var (mode, binding) in preferences.CaptureKeys)
             {
                 var input = ShortcutBox(binding, () => Report(null), () => Report("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."));
-                options.Children.Add(Setting(EditorWindow.CaptureModeLabel(mode), input));
+                shortcuts.Add(Setting(EditorWindow.CaptureModeLabel(mode), input));
                 captureKeys.Add(mode, input);
             }
         }
 
-        Section(options, "Editor tool shortcuts", Hint("One letter per tool. Leave blank for no shortcut."));
+        shortcuts.AddRange([SectionLabel("Editor tool shortcuts"), Hint("One letter per tool. Leave blank for no shortcut.")]);
         var toolKeys = new Dictionary<EditorTool, TextBox>();
         foreach (var (tool, key) in preferences.ToolKeys)
         {
@@ -129,48 +140,148 @@ internal sealed class SettingsWindow : Window
                 if (input.Text is { Length: > 0 } text && text != text.ToUpperInvariant())
                     input.Text = text.ToUpperInvariant();
             };
-            options.Children.Add(Setting(EditorWindow.ToolLabel(tool), input, 64));
+            shortcuts.Add(Setting(EditorWindow.ToolLabel(tool), input, 64));
             toolKeys.Add(tool, input);
         }
-
-        var save = new Button { Content = "Apply", IsDefault = true, Classes = { "primary" }, MinWidth = 84,
-            HorizontalContentAlignment = HorizontalAlignment.Center };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 84,
-            HorizontalContentAlignment = HorizontalAlignment.Center };
-        Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary"))
+        var shortcutSection = sections.Count;
+        AddSection("Keyboard shortcuts", shortcuts.ToArray());
+        AddSection("Saving", Setting("Save folder", folderRow, 276), Setting("Default output format", formats), silentSave);
+        AddSection("Capture history", history, historyLimitRow, historyLimitHint);
+        if (GitHubUpdateClient.PlatformAsset is not null)
         {
-            Setters = { new Setter(BackgroundProperty, Palette.Brush("SnipAccentBrush")), new Setter(ForegroundProperty, Brushes.White),
-                new Setter(FontWeightProperty, FontWeight.SemiBold) }
-        });
-        foreach (var (state, fill) in new[] { (":pointerover", "SnipAccentHoverBrush"), (":pressed", "SnipAccentPressedBrush") })
-            Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary").Class(state).Template()
-                .OfType<Avalonia.Controls.Presenters.ContentPresenter>())
+            var checkNow = new Button { Content = "Check now", Classes = { "dialogAction" } };
+            var updateStatus = Hint("");
+            var manualCheck = new StackPanel
             {
-                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Palette.Brush(fill)),
-                    new Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, Brushes.White) }
-            });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right, Children = { save, cancel } };
+                Spacing = 6,
+                Children = { Setting("Check for updates", checkNow), updateStatus }
+            };
+            checkNow.Click += async (_, _) =>
+            {
+                using var cancellation = new CancellationTokenSource();
+                void CancelCheck(object? sender, EventArgs args) => cancellation.Cancel();
+                Closed += CancelCheck;
+                checkNow.IsEnabled = false;
+                try
+                {
+                    await checkForUpdates(this, message => updateStatus.Text = UiLanguage.Get(message), cancellation.Token);
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+                catch (Exception exception) { updateStatus.Text = exception.Message; }
+                finally
+                {
+                    Closed -= CancelCheck;
+                    checkNow.IsEnabled = true;
+                }
+            };
+            AddSection("Updates", updates, autoDownload, manualCheck);
+        }
+        AddSection("About", Setting("Version", Label(typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "")));
+
+        var search = new TextBox { PlaceholderText = "Search settings", Width = 380,
+            HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(search, "Search settings");
+        var navigation = new ListBox
+        {
+            Classes = { "settingsNav" },
+            ItemsSource = sections.Select(section => new ListBoxItem { Content = UiLanguage.Get(section.Name) }).ToArray(),
+            SelectedIndex = 0
+        };
+        AutomationProperties.SetName(navigation, "Settings sections");
+        var noResults = Hint("No matching settings.");
+        noResults.Margin = new Thickness(24, 22);
+        var options = new StackPanel { Children = { noResults } };
+        foreach (var (_, section, _) in sections)
+            options.Children.Add(section);
         var scroll = new ScrollViewer { Content = options, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        var layout = new Grid { Margin = new Thickness(18, 16, 4, 14), RowSpacing = 10,
-            RowDefinitions = new RowDefinitions("*,Auto,Auto"), Children = { scroll, status, actions } };
-        status.Margin = actions.Margin = new Thickness(0, 0, 14, 0);
-        Grid.SetRow(status, 1);
-        Grid.SetRow(actions, 2);
+
+        var save = new Button { Content = "Apply", IsDefault = true, Classes = { "dialogAction", "primary" }, MinWidth = 84 };
+        var cancel = new Button { Content = "Cancel", Classes = { "dialogAction" }, MinWidth = 84 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } };
+        var footerContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
+            Children = { status, actions } };
+        Grid.SetColumn(actions, 1);
+        var footer = new Border { Classes = { "secondaryFooter" }, Child = footerContent };
+        var header = new Border { Padding = new Thickness(20, 12), Child = search,
+            [!Border.BorderBrushProperty] = Palette.Brush("SnipDividerBrush"), BorderThickness = new Thickness(0, 0, 0, 1) };
+        var navigationPane = new Border { Classes = { "settingsNavigation" }, Child = navigation };
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { navigationPane, scroll } };
+        Grid.SetColumn(scroll, 1);
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { header, body, footer } };
+        Grid.SetRow(body, 1);
+        Grid.SetRow(footer, 2);
         Content = layout;
         UiLanguage.Apply(this);
 
-        void Report(string? problem, Control? source = null)
+        var currentSection = 0;
+        void UpdatePages()
+        {
+            var query = search.Text?.Trim() ?? "";
+            var any = false;
+            for (int index = 0; index < sections.Count; index++)
+            {
+                var (name, panel, rows) = sections[index];
+                var sectionMatches = UiLanguage.Get(name).Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                foreach (var row in rows)
+                    row.IsVisible = sectionMatches || SearchText(row).Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                panel.IsVisible = query.Length == 0 ? index == currentSection : rows.Any(row => row.IsVisible);
+                any |= panel.IsVisible;
+            }
+            noResults.IsVisible = !any;
+            scroll.Offset = default;
+        }
+
+        search.TextChanged += (_, _) =>
+        {
+            navigation.SelectedIndex = string.IsNullOrWhiteSpace(search.Text) ? currentSection : -1;
+            UpdatePages();
+        };
+        navigation.SelectionChanged += (_, _) =>
+        {
+            if (navigation.SelectedIndex < 0)
+                return;
+            currentSection = navigation.SelectedIndex;
+            search.Text = "";
+            UpdatePages();
+        };
+        UpdatePages();
+
+        void Report(string? problem)
         {
             status.Text = problem is null ? "" : UiLanguage.Get(problem);
             status.IsVisible = problem is not null;
-            if (source is not null)
+        }
+
+        void ReportShortcut(string problem, Control source)
+        {
+            Report(problem);
+            search.Text = "";
+            navigation.SelectedIndex = shortcutSection;
+            Dispatcher.UIThread.Post(() =>
             {
                 source.BringIntoView();
                 source.Focus();
-            }
+            });
         }
 
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.F && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+            {
+                search.Focus();
+                search.SelectAll();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+            {
+                if (string.IsNullOrEmpty(search.Text))
+                    Close(false);
+                else
+                    search.Clear();
+                args.Handled = true;
+            }
+        };
         cancel.Click += (_, _) => Close(false);
         save.Click += (_, _) =>
         {
@@ -184,7 +295,7 @@ internal sealed class SettingsWindow : Window
                 else if (letter.Length != 1 || letter[0] is < 'A' or > 'Z' ||
                     !Enum.TryParse<Key>(letter, out var key) || !seen.Add(key))
                 {
-                    Report("Assign a different letter to each editor shortcut.", box);
+                    ReportShortcut("Assign a different letter to each editor shortcut.", box);
                     return;
                 }
                 else
@@ -199,13 +310,14 @@ internal sealed class SettingsWindow : Window
                 if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
                     !captureGestures.Add(gesture!)))
                 {
-                    Report("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.", box);
+                    ReportShortcut("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.", box);
                     return;
                 }
                 captures[mode] = binding;
             }
 
-            preferences.SilentCapture = silent.IsChecked == true;
+            preferences.SilentCapture = afterCapture.SelectedIndex == 2;
+            preferences.ShowCaptureQuickCard = afterCapture.SelectedIndex == 1;
             preferences.SilentSaveToFolder = silentSave.IsChecked == true;
             preferences.CaptureHistory = history.IsChecked == true;
             preferences.HistoryLimit = (int)(historyLimit.Value ?? preferences.HistoryLimit);
@@ -239,20 +351,30 @@ internal sealed class SettingsWindow : Window
     private static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
         [!TextBlock.ForegroundProperty] = Palette.Brush("SnipMutedBrush"), FontSize = 12 };
 
-    private static CheckBox Check(string label, bool enabled) => new() { Content = label, IsChecked = enabled };
-
-    private static void Add(StackPanel options, params Control[] controls) => options.Children.AddRange(controls);
-
-    private static void Section(StackPanel options, string title, params Control[] controls)
+    private static ToggleSwitch Check(string label, bool enabled)
     {
-        options.Children.Add(new Border { Height = 1, [!Border.BackgroundProperty] = Palette.Brush("SnipDividerBrush"),
-            Margin = new Thickness(0, 8, 0, 0) });
-        options.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14,
-            Margin = new Thickness(0, 4, 0, 2) });
-        Add(options, controls);
+        var toggle = new ToggleSwitch { IsChecked = enabled, OnContent = UiLanguage.Get("On"), OffContent = UiLanguage.Get("Off") };
+        AutomationProperties.SetName(toggle, label);
+        return toggle;
     }
 
-    private static Grid Setting(string label, Control editor, double width = 180)
+    private static TextBlock SectionLabel(string title) => new()
+    {
+        Text = title, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2)
+    };
+
+    private static string SearchText(Control row)
+    {
+        var controls = row.GetLogicalDescendants().OfType<Control>().Prepend(row);
+        return string.Join(" ", controls.Select(control => control switch
+        {
+            TextBlock text => text.Text,
+            ComboBox combo => (AutomationProperties.GetName(combo) ?? "") + " " + string.Join(" ", combo.Items),
+            _ => AutomationProperties.GetName(control)
+        }));
+    }
+
+    private static Grid Setting(string label, Control editor, double width = 200)
     {
         AutomationProperties.SetName(editor, label);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,

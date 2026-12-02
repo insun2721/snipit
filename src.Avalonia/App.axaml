@@ -3,6 +3,9 @@
              x:Class="SnipIt.Desktop.App">
   <Application.Resources>
     <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://SnipIt-Avalonia/UiIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
       <!-- Shared by both themes: white text stays readable on the accent fill, and the ring reads on either surface. -->
       <SolidColorBrush x:Key="SnipAccentBrush" Color="#1B64DA" />
       <SolidColorBrush x:Key="SnipAccentHoverBrush" Color="#1556BF" />
@@ -13,6 +16,14 @@
            overlay are deliberately not part of the palette, so a theme never changes how an image looks. -->
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="SnipEditorSurfaceBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SnipEditorRaisedBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SnipEditorCanvasBrush" Color="#EEF2F7" />
+          <SolidColorBrush x:Key="SnipEditorSoftBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="SnipEditorAccentBrush" Color="#1B64DA" />
+          <SolidColorBrush x:Key="SnipEditorAccentHoverBrush" Color="#1556BF" />
+          <SolidColorBrush x:Key="SnipEditorOnAccentBrush" Color="#FFFFFF" />
+          <BoxShadows x:Key="SnipEditorShadow">0 10 34 0 #1A416BA2</BoxShadows>
           <SolidColorBrush x:Key="SnipWindowBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="SnipTextBrush" Color="#191F28" />
           <SolidColorBrush x:Key="SnipMutedBrush" Color="#586575" />
@@ -27,7 +38,6 @@
           <SolidColorBrush x:Key="SnipControlHoverBrush" Color="#EDF4FD" />
           <SolidColorBrush x:Key="SnipControlHoverTextBrush" Color="#1B4C97" />
           <SolidColorBrush x:Key="SnipToolButtonBrush" Color="#F2F6FB" />
-          <SolidColorBrush x:Key="SnipToolPanelBrush" Color="#F6FAFF" />
           <SolidColorBrush x:Key="SnipIconBrush" Color="#48607E" />
           <SolidColorBrush x:Key="SnipBadgeBrush" Color="#F0F4FA" />
           <SolidColorBrush x:Key="SnipBadgeBorderBrush" Color="#D5DEEA" />
@@ -40,24 +50,25 @@
           <SolidColorBrush x:Key="SnipDangerBrush" Color="#B52E40" />
           <SolidColorBrush x:Key="SnipVioletBrush" Color="#6844B7" />
           <SolidColorBrush x:Key="SnipPinGlyphBrush" Color="#225BAC" />
-          <SolidColorBrush x:Key="SnipTintRoseBrush" Color="#FFF0F2" />
-          <SolidColorBrush x:Key="SnipTintVioletBrush" Color="#F3EDFF" />
-          <SolidColorBrush x:Key="SnipTintMintBrush" Color="#E9F8F2" />
-          <SolidColorBrush x:Key="SnipTintAmberBrush" Color="#FFF5D6" />
-          <SolidColorBrush x:Key="SnipTintSlateBrush" Color="#EBF2FA" />
           <SolidColorBrush x:Key="SnipThumbnailBrush" Color="#F2F6FB" />
           <SolidColorBrush x:Key="SnipTileBorderBrush" Color="#C2D0E1" />
           <SolidColorBrush x:Key="SnipTileHoverBorderBrush" Color="#9BBCE7" />
           <SolidColorBrush x:Key="SnipTilePressedBrush" Color="#D3E5FF" />
           <SolidColorBrush x:Key="SnipTilePressedBorderBrush" Color="#79A4DC" />
-          <SolidColorBrush x:Key="SnipEmptyCardBorderBrush" Color="#D7E5F8" />
-          <SolidColorBrush x:Key="SnipBrandTileBrush" Color="#EFF6FF" />
           <LinearGradientBrush x:Key="SnipEmptyBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
             <GradientStop Color="#E8F2FF" Offset="0" />
             <GradientStop Color="#F5F8FD" Offset="1" />
           </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="SnipEditorSurfaceBrush" Color="#141A22" />
+          <SolidColorBrush x:Key="SnipEditorRaisedBrush" Color="#1C2430" />
+          <SolidColorBrush x:Key="SnipEditorCanvasBrush" Color="#0C1117" />
+          <SolidColorBrush x:Key="SnipEditorSoftBrush" Color="#11171F" />
+          <SolidColorBrush x:Key="SnipEditorAccentBrush" Color="#5B9BFF" />
+          <SolidColorBrush x:Key="SnipEditorAccentHoverBrush" Color="#7FB0FF" />
+          <SolidColorBrush x:Key="SnipEditorOnAccentBrush" Color="#0C1117" />
+          <BoxShadows x:Key="SnipEditorShadow">0 10 34 0 #66000000</BoxShadows>
           <SolidColorBrush x:Key="SnipWindowBrush" Color="#171C24" />
           <SolidColorBrush x:Key="SnipTextBrush" Color="#E6EBF2" />
           <SolidColorBrush x:Key="SnipMutedBrush" Color="#9AA8BA" />
@@ -72,7 +83,6 @@
           <SolidColorBrush x:Key="SnipControlHoverBrush" Color="#283446" />
           <SolidColorBrush x:Key="SnipControlHoverTextBrush" Color="#A9CBFF" />
           <SolidColorBrush x:Key="SnipToolButtonBrush" Color="#2B3545" />
-          <SolidColorBrush x:Key="SnipToolPanelBrush" Color="#1A222E" />
           <SolidColorBrush x:Key="SnipIconBrush" Color="#A7B6C9" />
           <SolidColorBrush x:Key="SnipBadgeBrush" Color="#283140" />
           <SolidColorBrush x:Key="SnipBadgeBorderBrush" Color="#3A4658" />
@@ -85,21 +95,14 @@
           <SolidColorBrush x:Key="SnipDangerBrush" Color="#FF8B98" />
           <SolidColorBrush x:Key="SnipVioletBrush" Color="#B79CFF" />
           <SolidColorBrush x:Key="SnipPinGlyphBrush" Color="#8AB8FF" />
-          <SolidColorBrush x:Key="SnipTintRoseBrush" Color="#3B2027" />
-          <SolidColorBrush x:Key="SnipTintVioletBrush" Color="#2D2548" />
-          <SolidColorBrush x:Key="SnipTintMintBrush" Color="#17332B" />
-          <SolidColorBrush x:Key="SnipTintAmberBrush" Color="#3A2F12" />
-          <SolidColorBrush x:Key="SnipTintSlateBrush" Color="#253041" />
           <SolidColorBrush x:Key="SnipThumbnailBrush" Color="#10151C" />
           <SolidColorBrush x:Key="SnipTileBorderBrush" Color="#3F4C60" />
           <SolidColorBrush x:Key="SnipTileHoverBorderBrush" Color="#4B6FA6" />
           <SolidColorBrush x:Key="SnipTilePressedBrush" Color="#2A426B" />
           <SolidColorBrush x:Key="SnipTilePressedBorderBrush" Color="#5C86C4" />
-          <SolidColorBrush x:Key="SnipEmptyCardBorderBrush" Color="#2B3A50" />
-          <SolidColorBrush x:Key="SnipBrandTileBrush" Color="#1D2B42" />
           <LinearGradientBrush x:Key="SnipEmptyBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-            <GradientStop Color="#141D2C" Offset="0" />
-            <GradientStop Color="#10151C" Offset="1" />
+            <GradientStop Color="#14305A" Offset="0" />
+            <GradientStop Color="#11171F" Offset="1" />
           </LinearGradientBrush>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
@@ -112,6 +115,7 @@
         <ColorPaletteResources x:Key="Dark" ChromeMediumLow="#1F2631" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <StyleInclude Source="avares://SnipIt-Avalonia/UiChrome.axaml" />
     <!-- Dialogs built in code get the themed surface without each one naming it. -->
     <Style Selector=":is(Window)">
       <Setter Property="Background" Value="{DynamicResource SnipWindowBrush}" />

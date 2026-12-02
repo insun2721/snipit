@@ -31,7 +31,9 @@ internal sealed partial class EditorWindow
     {
         var command = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
         var wheel = UiLanguage.Get("wheel");
-        var list = new StackPanel { Spacing = 3 };
+        var left = new StackPanel { Spacing = 3 };
+        var right = new StackPanel { Spacing = 3 };
+        var list = left;
 
         void Heading(string title) => list.Children.Add(new TextBlock
         {
@@ -90,6 +92,7 @@ internal sealed partial class EditorWindow
         foreach (var (tool, key) in preferences.ToolKeys)
             Row(ToolLabel(tool), key == Key.None ? UiLanguage.Get("Not assigned") : key.ToString());
 
+        list = right;
         Heading("Capture history");
         Row("Open in editor", "Enter");
         Row("Delete from history", "Delete");
@@ -107,20 +110,24 @@ internal sealed partial class EditorWindow
 
         var note = new TextBlock { Text = UiLanguage.Get("Change shortcuts in Settings."), TextWrapping = TextWrapping.Wrap,
             [!TextBlock.ForegroundProperty] = Palette.Brush("SnipMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
-        var close = new Button { Content = UiLanguage.Get("Close"), IsDefault = true, IsCancel = true,
+        var close = new Button { Content = UiLanguage.Get("Close"), Classes = { "dialogAction" }, IsDefault = true, IsCancel = true,
             MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { note, close } };
         Grid.SetColumn(close, 1);
-        var scroll = new ScrollViewer { Content = list, Padding = new Thickness(0, 0, 14, 0),
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        var layout = new Grid { Margin = new Thickness(18, 16), RowSpacing = 12,
-            RowDefinitions = new RowDefinitions("*,Auto"), Children = { scroll, footer } };
-        Grid.SetRow(footer, 1);
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 32, Children = { left, right } };
+        Grid.SetColumn(right, 1);
+        var scroll = new ScrollViewer { Content = columns, Margin = new Thickness(0, 4, 0, 0),
+            Padding = new Thickness(0, 0, 10, 0), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var heading = new TextBlock { Text = UiLanguage.Get("Keyboard shortcuts"), Classes = { "sectionHeading" } };
+        var layout = new Grid { Margin = new Thickness(24, 18), RowSpacing = 10,
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { heading, scroll, footer } };
+        Grid.SetRow(scroll, 1);
+        Grid.SetRow(footer, 2);
         var dialog = new Window
         {
-            Title = UiLanguage.Get("SnipIt keyboard shortcuts"), Width = 460, Height = 600, MinWidth = 360, MinHeight = 300,
-            [!ForegroundProperty] = Palette.Brush("SnipTextBrush"),
-            FontSize = 13, WindowStartupLocation = WindowStartupLocation.CenterOwner, Icon = Icon, Content = layout
+            Title = UiLanguage.Get("SnipIt keyboard shortcuts"), Classes = { "secondary" },
+            Width = 760, Height = 650, MinWidth = 580, MinHeight = 350,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Icon = Icon, Content = layout
         };
         close.Click += (_, _) => dialog.Close();
         ShowEditor();

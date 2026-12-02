@@ -1,0 +1,127 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Window.secondary">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipTextBrush}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Path.lineIcon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Stroke" Value="{DynamicResource SnipIconBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+  <Style Selector="Border.secondaryPanel">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorRaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+  </Style>
+  <Style Selector="Border.overlayCard">
+    <Setter Property="BoxShadow" Value="{DynamicResource SnipEditorShadow}" />
+  </Style>
+  <Style Selector="Border.secondaryFooter">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="20,10" />
+  </Style>
+  <Style Selector="Button.dialogAction, ToggleButton.dialogAction">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SnipControlBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipTextBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.dialogAction:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.dialogAction:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                   ToggleButton.dialogAction:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   ToggleButton.dialogAction:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipControlHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipControlHoverTextBrush}" />
+  </Style>
+  <Style Selector="Button.dialogAction.primary">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipEditorAccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipEditorOnAccentBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.dialogAction.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.dialogAction.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorAccentHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipEditorOnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.dialogAction.primary Path.lineIcon">
+    <Setter Property="Stroke" Value="{DynamicResource SnipEditorOnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.dialogAction:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipDisabledTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.sectionHeading">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.settingsNavigation">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="8" />
+  </Style>
+  <Style Selector="ListBox.settingsNav">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.settingsNav > ListBoxItem">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="ListBox.settingsNav > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipControlHoverBrush}" />
+  </Style>
+  <Style Selector="ListBox.settingsNav > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter,
+                   ListBox.settingsNav > ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipEditorAccentBrush}" />
+  </Style>
+  <Style Selector="Border.settingsRow">
+    <Setter Property="Padding" Value="0,12" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="MinHeight" Value="48" />
+  </Style>
+  <Style Selector="ContextMenu, MenuFlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource SnipEditorRaisedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SnipDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="5,1" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Foreground" Value="{DynamicResource SnipTextBrush}" />
+  </Style>
+  <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot, MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource SnipControlHoverBrush}" />
+  </Style>
+  <Style Selector="MenuItem.danger, MenuItem.danger:selected">
+    <Setter Property="Foreground" Value="{DynamicResource SnipDangerBrush}" />
+  </Style>
+  <Style Selector="MenuItem.danger Path.lineIcon">
+    <Setter Property="Stroke" Value="{DynamicResource SnipDangerBrush}" />
+  </Style>
+  <Style Selector="MenuItem:disabled, MenuItem:disabled:selected">
+    <Setter Property="Foreground" Value="{DynamicResource SnipDisabledTextBrush}" />
+  </Style>
+</Styles>

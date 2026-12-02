@@ -12,8 +12,8 @@ internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button stopButton = new() { Content = UiLanguage.Get("Stop") };
-    private readonly Button save = new() { Content = UiLanguage.Get("Save GIF"), IsEnabled = false };
+    private readonly Button stopButton = new() { Content = UiLanguage.Get("Stop"), Classes = { "dialogAction", "primary" } };
+    private readonly Button save = new() { Content = UiLanguage.Get("Save GIF"), Classes = { "dialogAction" }, IsEnabled = false };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly PixelRect area;
     private IReadOnlyList<(byte[] Png, int Delay)>? animation;
@@ -41,9 +41,16 @@ internal sealed class GifRecordingWindow : Window
         Position = new PixelPoint(Math.Clamp(area.X, work.X, right),
             above >= work.Y ? above : Math.Min(bottom, Math.Max(work.Y, area.Bottom + 8)));
 
-        var cancel = new Button { Content = UiLanguage.Get("Close") };
-        Content = new StackPanel { Margin = new Thickness(10), Orientation = Orientation.Horizontal,
-            Spacing = 8, Children = { status, stopButton, save, cancel } };
+        Classes.Add("secondary");
+        var cancel = new Button { Content = UiLanguage.Get("Close"), Classes = { "dialogAction" } };
+        Content = new Border
+        {
+            Classes = { "secondaryPanel" }, Padding = new Thickness(9),
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8, Children = { status, stopButton, save, cancel }
+            }
+        };
         stopButton.Click += (_, _) => Stop();
         cancel.Click += (_, _) => Close();
         save.Click += async (_, _) => await SaveAsync();

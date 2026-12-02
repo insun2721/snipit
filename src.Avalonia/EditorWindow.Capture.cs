@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace SnipIt.Desktop;
@@ -31,6 +32,7 @@ internal sealed partial class EditorWindow
         if (!OperatingSystem.IsWindows())
             return;
         var token = closing.Token;
+        await DismissCaptureNotificationsAsync(token);
         var prior = WindowState;
         var minimize = IsVisible && prior != WindowState.Minimized;
         if (minimize)
@@ -56,6 +58,20 @@ internal sealed partial class EditorWindow
         }
     }
 
+    private void CloseCaptureNotifications()
+    {
+        captureToast?.Close();
+        quickCaptureCard?.Close();
+    }
+
+    private async Task DismissCaptureNotificationsAsync(CancellationToken token)
+    {
+        var visible = captureToast?.IsVisible == true || quickCaptureCard?.IsVisible == true;
+        CloseCaptureNotifications();
+        if (visible)
+            await Task.Delay(180, token);
+    }
+
     private void ShowCaptureToast()
     {
         captureToast?.Close();
@@ -63,16 +79,16 @@ internal sealed partial class EditorWindow
         if (screen is null)
             return;
 
-        var open = new Button { Content = "Edit" };
-        var save = new Button { Content = "Save" };
+        var open = new Button { Content = "Edit", Classes = { "dialogAction", "primary" } };
+        var save = new Button { Content = "Save", Classes = { "dialogAction" } };
         var toast = new Window
         {
-            Title = "SnipIt capture copied", Width = 375, Height = 63,
+            Title = "SnipIt capture copied", Classes = { "secondary" }, Width = 375, Height = 63,
             WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, ShowActivated = false,
             Topmost = true, WindowStartupLocation = WindowStartupLocation.Manual,
             Position = new PixelPoint(screen.WorkingArea.Right - (int)(391 * screen.Scaling),
                 screen.WorkingArea.Bottom - (int)(79 * screen.Scaling)),
-            Content = new Border { Padding = new Thickness(12), [!Border.BackgroundProperty] = Palette.Brush("SnipPopupBrush"),
+            Content = new Border { Padding = new Thickness(12), Classes = { "secondaryPanel" },
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
                     Children = { new TextBlock { Text = UiLanguage.Get("Capture copied to clipboard"),
                         VerticalAlignment = VerticalAlignment.Center }, open, save } } }
@@ -100,6 +116,40 @@ internal sealed partial class EditorWindow
         timer.Start();
     }
 
+    private async Task ShowCaptureQuickCardAsync(byte[] bytes, Screen screen)
+    {
+        var message = "Capture ready";
+        var copyFailed = false;
+        if (preferences.CopyOnCapture)
+        {
+            try
+            {
+                await CopyImageAsync(bytes);
+                message = "Capture copied to clipboard";
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                message = "Could not copy the capture.";
+                copyFailed = true;
+            }
+        }
+        closing.Token.ThrowIfCancellationRequested();
+        var card = new CaptureQuickCard(bytes, screen, message, copyFailed, OpenLastSilentCapture,
+            () => SaveImageAsync(bytes, directly: true), () => ShowPinnedImage(bytes)) { Icon = Icon };
+        card.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(quickCaptureCard, card))
+                quickCaptureCard = null;
+        };
+        quickCaptureCard = card;
+        try { card.Show(); }
+        catch
+        {
+            card.Close();
+            throw;
+        }
+    }
+
     private async Task CaptureAsync(CaptureMode mode, bool editOnEscape, bool pin)
     {
         var cancellationToken = closing.Token;
@@ -110,6 +160,7 @@ internal sealed partial class EditorWindow
             return;
         }
 
+        await DismissCaptureNotificationsAsync(cancellationToken);
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, cancellationToken)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
@@ -125,6 +176,11 @@ internal sealed partial class EditorWindow
         cancellationToken.ThrowIfCancellationRequested();
         if (OperatingSystem.IsWindows() && preferences.PlayCaptureSound)
             WindowsCapture.PlaySound();
+        await FinishStillCaptureAsync(bytes, mode, forceEditor, pin);
+    }
+
+    private async Task FinishStillCaptureAsync(byte[] bytes, CaptureMode mode, bool forceEditor, bool pin)
+    {
         CaptureHistory.Entry? saved = null;
         string? historyError = null;
         if (preferences.CaptureHistory)
@@ -141,19 +197,27 @@ internal sealed partial class EditorWindow
         }
         var pinCapture = (pin || preferences.PinNewCaptures) && (!forceEditor || mode == CaptureMode.Scrolling);
         var silentCapture = !forceEditor && SilentCapture;
-        if (pinCapture || silentCapture)
+        var cardScreen = !forceEditor && !pinCapture && !silentCapture && preferences.ShowCaptureQuickCard
+            ? (IsVisible ? Screens.ScreenFromWindow(this) : null) ?? Screens.Primary
+            : null;
+        if (pinCapture || silentCapture || cardScreen is not null)
         {
-            if (silentCapture)
+            if (silentCapture || cardScreen is not null)
             {
                 lastSilentCapture = bytes;
                 lastSilentHistory = saved;
             }
             if (pinCapture)
                 ShowPinnedImage(bytes);
-            if (silentCapture || preferences.CopyOnCapture)
-                await CopyImageAsync(bytes);
-            if (!pinCapture)
-                ShowCaptureToast();
+            if (cardScreen is not null)
+                await ShowCaptureQuickCardAsync(bytes, cardScreen);
+            else
+            {
+                if (silentCapture || preferences.CopyOnCapture)
+                    await CopyImageAsync(bytes);
+                if (!pinCapture)
+                    ShowCaptureToast();
+            }
             if (HistoryRail.IsVisible && IsVisible)
                 HistoryPanel.Reload(saved);
             if (historyError is not null)
@@ -178,14 +242,12 @@ internal sealed partial class EditorWindow
         Func<CancellationToken, Task<byte[]?>> capture, CancellationToken cancellationToken)
     {
         var restoreEditor = IsVisible;
-        var visibleToast = captureToast?.IsVisible == true;
-        captureToast?.Close();
         if (restoreEditor)
             Hide();
 
         try
         {
-            if (restoreEditor || visibleToast)
+            if (restoreEditor)
                 await Task.Delay(180, cancellationToken);
             return await capture(cancellationToken);
         }
