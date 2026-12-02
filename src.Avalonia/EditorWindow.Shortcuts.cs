@@ -96,6 +96,7 @@ internal sealed partial class EditorWindow
         Heading("Capture history");
         Row("Open in editor", "Enter");
         Row("Delete from history", "Delete");
+        Row("Drag into another app", UiLanguage.Get("Drag"));
         Row("Image menu", UiLanguage.Get("Right-click"));
 
         Heading("Pinned image");

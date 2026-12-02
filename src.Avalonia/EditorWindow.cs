@@ -138,6 +138,10 @@ internal sealed partial class EditorWindow : Window
         };
         HistoryPanel.HideRequested += () => SetHistoryVisible(false);
         HistoryPanel.ImageActionRequested += async (entry, action) => await RunHistoryImageActionAsync(entry, action);
+        // Dragging the open capture out of the list hands over what the editor shows, edits included.
+        HistoryPanel.OpenImage = entry => !busy && historyEntry?.Path == entry.Path && Surface.Document is { } document
+            ? gifPlayback?.Data ?? document.Export(Surface.ExportRegion)
+            : null;
         FitItem.Click += (_, _) => Surface.SetFit(true);
         ActualSizeItem.Click += (_, _) => Surface.SetFit(false);
         ZoomFitButton.Click += (_, _) => Surface.SetFit(true);
@@ -157,6 +161,7 @@ internal sealed partial class EditorWindow : Window
                 _ = RegisterLinuxShortcutAsync();
             ApplyPreferences();
             HistoryPanel.Reload();
+            _ = Task.Run(DragExport.Cleanup);
             if (!string.IsNullOrWhiteSpace(initialPath))
                 await OpenImagePathAsync(initialPath);
         };
@@ -172,6 +177,7 @@ internal sealed partial class EditorWindow : Window
             gifPlayback?.Dispose();
             Surface.Document?.Dispose();
             closing.Dispose();
+            DragExport.CleanupAtExit();
         };
         Closing += (_, _) =>
         {

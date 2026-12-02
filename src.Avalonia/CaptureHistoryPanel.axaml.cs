@@ -17,6 +17,14 @@ internal sealed partial class CaptureHistoryPanel : UserControl
     internal event Action? HideRequested;
     internal event Action<CaptureHistory.Entry, HistoryImageAction>? ImageActionRequested;
 
+    // What the editor shows for a capture it has open, which may hold edits not yet written to history; null otherwise.
+    internal Func<CaptureHistory.Entry, byte[]?>? OpenImage { get; set; }
+
+    private PointerPressedEventArgs? dragPress;
+    private Point dragPressedAt;
+    private CaptureHistory.Entry? dragEntry;
+    private bool dragging;
+
     public CaptureHistoryPanel()
     {
         InitializeComponent();
@@ -31,6 +39,30 @@ internal sealed partial class CaptureHistoryPanel : UserControl
             if (row?.Content is CaptureHistory.Entry entry)
                 RequestImageAction(entry, HistoryImageAction.Open);
         };
+        // A capture can be dragged out of the list into another app (Slack, mail, a chat window, a folder). The handlers
+        // sit on the list because the pressed row takes the pointer, so moves no longer reach the tile itself.
+        Entries.AddHandler(PointerPressedEvent, (_, args) =>
+        {
+            dragPress = null;
+            if (args.GetCurrentPoint(Entries).Properties.IsLeftButtonPressed && args.KeyModifiers == KeyModifiers.None &&
+                args.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is null &&
+                visual.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.Content is CaptureHistory.Entry entry)
+            {
+                dragPress = args;
+                dragPressedAt = args.GetPosition(Entries);
+                dragEntry = entry;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        Entries.AddHandler(PointerReleasedEvent, (_, _) => dragPress = null,
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        Entries.AddHandler(PointerMovedEvent, async (_, args) =>
+        {
+            if (dragPress is not { } trigger || dragEntry is not { } entry || dragging ||
+                !DragExport.ExceedsThreshold(dragPressedAt, args.GetPosition(Entries)))
+                return;
+            dragPress = null;
+            await DragCaptureAsync(entry, trigger);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         Entries.KeyDown += (_, args) =>
         {
             if (args.Key is not (Key.Enter or Key.Delete) || args.KeyModifiers != KeyModifiers.None ||
@@ -200,6 +232,31 @@ internal sealed partial class CaptureHistoryPanel : UserControl
         {
             Reload();
             SetStatus(exception.Message);
+        }
+    }
+
+    private async Task DragCaptureAsync(CaptureHistory.Entry entry, PointerPressedEventArgs trigger)
+    {
+        dragging = true;
+        SetStatus("");
+        try
+        {
+            var bytes = OpenImage?.Invoke(entry) ?? await File.ReadAllBytesAsync(entry.Path);
+            await DragExport.StartAsync(Entries, bytes, entry.Created, trigger);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            Reload();
+            SetStatus(UiLanguage.Get("That capture file no longer exists."));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or
+            ArgumentException or NotSupportedException)
+        {
+            SetStatus(UiLanguage.Get("Could not start dragging the image."));
+        }
+        finally
+        {
+            dragging = false;
         }
     }
 

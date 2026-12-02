@@ -16,6 +16,7 @@ internal sealed class CaptureQuickCard : Window
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private bool hovered;
     private bool saving;
+    private bool dragging;
     private bool closed;
 
     internal CaptureQuickCard(byte[] png, Screen screen, string message, bool copyFailed,
@@ -38,10 +39,12 @@ internal sealed class CaptureQuickCard : Window
         var thumbnail = Bitmap.DecodeToWidth(stream, 288);
         var preview = new Border
         {
-            CornerRadius = new CornerRadius(7), ClipToBounds = true,
+            CornerRadius = new CornerRadius(7), ClipToBounds = true, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
             [!Border.BackgroundProperty] = Palette.Brush("SnipCanvasBrush"),
             Child = new Image { Source = thumbnail, MaxHeight = 150, Stretch = Stretch.Uniform }
         };
+        ToolTip.SetTip(preview, "Drag into another app");
+        AutomationProperties.SetName(preview, "Drag into another app");
         var editButton = new Button { Content = "Edit", Classes = { "dialogAction", "primary" } };
         var saveButton = new Button { Content = "Save", Classes = { "dialogAction" } };
         ToolTip.SetTip(saveButton, "Save to the capture folder");
@@ -109,6 +112,39 @@ internal sealed class CaptureQuickCard : Window
             }
         };
 
+        // The thumbnail can be dragged into another app (Slack, mail, a chat window, a folder). The card stays while the
+        // drag is under way, even though the pointer leaves it.
+        var captured = DateTime.Now;
+        Avalonia.Input.PointerPressedEventArgs? pressed = null;
+        var pressedAt = default(Point);
+        preview.PointerPressed += (_, args) =>
+        {
+            pressed = args.GetCurrentPoint(preview).Properties.IsLeftButtonPressed ? args : null;
+            pressedAt = args.GetPosition(preview);
+        };
+        preview.PointerReleased += (_, _) => pressed = null;
+        preview.PointerMoved += async (_, args) =>
+        {
+            if (pressed is not { } trigger || dragging || !DragExport.ExceedsThreshold(pressedAt, args.GetPosition(preview)))
+                return;
+            pressed = null;
+            dragging = true;
+            timer.Stop();
+            try { await DragExport.StartAsync(preview, png, captured, trigger); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or
+                ArgumentException or NotSupportedException)
+            {
+                if (!closed)
+                    ShowMessage("Could not start dragging the image.", error: true);
+            }
+            finally
+            {
+                dragging = false;
+                if (!closed)
+                    StartDismissTimer();
+            }
+        };
+
         panel.PointerEntered += (_, _) => { hovered = true; timer.Stop(); };
         panel.PointerExited += (_, _) => { hovered = false; StartDismissTimer(); };
         timer.Tick += (_, _) => Close();
@@ -131,7 +167,7 @@ internal sealed class CaptureQuickCard : Window
 
     private void StartDismissTimer()
     {
-        if (!hovered && !saving)
+        if (!hovered && !saving && !dragging)
             timer.Start();
     }
 
