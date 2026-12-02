@@ -25,8 +25,30 @@ internal sealed partial class EditorWindow
             }
             return RunAsync(RecordGifAsync);
         }
+        if (OperatingSystem.IsWindows() && atPointer && (mode is CaptureMode.Region or CaptureMode.Desktop or CaptureMode.Window) &&
+            WindowsCapture.ForegroundClient() is { } foreground &&
+            Screens.All.FirstOrDefault(screen => foreground.Bounds.Intersect(screen.Bounds) == screen.Bounds) is { } screen)
+        {
+            // Full-screen apps can minimize when an editor or selection overlay takes the foreground.
+            return CaptureFullscreenAsync(foreground.Handle, screen.Bounds, mode);
+        }
         return RunAsync(() => CaptureAsync(mode, editOnEscape, pin, atPointer));
     }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private Task CaptureFullscreenAsync(nint window, PixelRect screen, CaptureMode mode) => RunAsync(async () =>
+    {
+        var token = closing.Token;
+        var bounds = mode == CaptureMode.Desktop ? (PixelRect?)null : screen;
+        var snapshot = await Task.Run(() => WindowsCapture.IsForeground(window)
+            ? WindowsCapture.Snapshot(bounds, preferences.IncludeCursor) : null, token);
+        token.ThrowIfCancellationRequested();
+        if (snapshot is null || !WindowsCapture.IsForeground(window))
+            return;
+        if (preferences.PlayCaptureSound)
+            WindowsCapture.PlaySound();
+        await FinishStillCaptureAsync(snapshot.Png, mode, forceEditor: false, pin: false, keepForeground: true);
+    });
 
     private async Task RecordGifAsync()
     {
@@ -190,7 +212,8 @@ internal sealed partial class EditorWindow
         await FinishStillCaptureAsync(bytes, mode, forceEditor, pin);
     }
 
-    private async Task FinishStillCaptureAsync(byte[] bytes, CaptureMode mode, bool forceEditor, bool pin)
+    private async Task FinishStillCaptureAsync(byte[] bytes, CaptureMode mode, bool forceEditor, bool pin,
+        bool keepForeground = false)
     {
         CaptureHistory.Entry? saved = null;
         string? historyError = null;
@@ -211,7 +234,12 @@ internal sealed partial class EditorWindow
         var cardScreen = !forceEditor && !pinCapture && !silentCapture && preferences.ShowCaptureQuickCard
             ? (IsVisible ? Screens.ScreenFromWindow(this) : null) ?? Screens.Primary
             : null;
-        if (pinCapture || silentCapture || cardScreen is not null)
+        if (keepForeground)
+        {
+            lastSilentCapture = bytes;
+            lastSilentHistory = saved;
+        }
+        else if (pinCapture || silentCapture || cardScreen is not null)
         {
             if (silentCapture || cardScreen is not null)
             {
@@ -237,10 +265,11 @@ internal sealed partial class EditorWindow
         }
         ShowImage(bytes, preserveGif: mode == CaptureMode.Gif);
         historyEntry = saved;
-        ShowEditor();
+        if (!keepForeground)
+            ShowEditor();
         if (HistoryRail.IsVisible)
             HistoryPanel.Reload(saved);
-        if (preferences.CopyOnCapture)
+        if (preferences.CopyOnCapture || (keepForeground && silentCapture))
         {
             await CopyImageAsync(bytes);
             SetStatus("Capture copied to clipboard.");
