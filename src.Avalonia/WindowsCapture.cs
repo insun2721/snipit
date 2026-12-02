@@ -223,6 +223,19 @@ internal static class WindowsCapture
     internal static Task<DesktopSnapshot> SnapshotAsync(CancellationToken cancellationToken, bool cursor = false) =>
         Task.Run(() => Snapshot(null, cursor), cancellationToken);
 
+    internal static CaptureWindow? ForegroundClient()
+    {
+        var window = GetForegroundWindow();
+        var origin = default(NativePoint);
+        if (!IsCaptureWindow(window, requireTitle: false) || !GetClientRect(window, out var client) ||
+            !ClientToScreen(window, ref origin))
+            return null;
+
+        return new CaptureWindow(window, new PixelRect(origin.X, origin.Y, client.Right, client.Bottom));
+    }
+
+    internal static bool IsForeground(nint window) => GetForegroundWindow() == window;
+
     internal static List<CaptureWindow> CaptureWindows(PixelRect desktop)
     {
         var windows = new List<CaptureWindow>();
