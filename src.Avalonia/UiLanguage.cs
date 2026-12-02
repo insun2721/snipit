@@ -21,7 +21,7 @@ internal static class UiLanguage
         ["Open an image to edit, or use the shortcut."] = "이미지를 열거나 캡처 단축키를 사용하세요.",
         ["Capture modes"] = "캡처 방식", ["Select area"] = "영역 선택", ["Full screen"] = "전체 화면",
         ["Active window"] = "활성 창", ["Record GIF"] = "GIF 녹화", ["More actions"] = "더 보기",
-        ["Share"] = "공유", ["Share and more actions"] = "공유 및 더 보기", ["Pointer"] = "포인터",
+        ["More"] = "더 보기", ["Pointer"] = "포인터",
         ["Pick a capture mode, or open an image to edit."] = "캡처 방식을 선택하거나 편집할 이미지를 여세요.",
         ["Pin image"] = "이미지 고정", ["Pinned image"] = "고정 이미지", ["Capture and pin"] = "캡처 후 고정",
         ["Pin clipboard image"] = "클립보드 이미지 고정",

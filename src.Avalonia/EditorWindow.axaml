@@ -251,7 +251,7 @@
               <TextBlock Text="Save" Classes="headerLabel" />
             </StackPanel>
           </Button>
-          <Button x:Name="MoreButton" Classes="action headerAction" AutomationProperties.Name="Share" ToolTip.Tip="Share and more actions">
+          <Button x:Name="MoreButton" Classes="action headerAction" AutomationProperties.Name="More actions" ToolTip.Tip="More actions">
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem x:Name="OpenItem" Header="Open image" />
@@ -268,8 +268,8 @@
               </MenuFlyout>
             </Button.Flyout>
             <StackPanel Orientation="Horizontal" Spacing="7">
-              <Path Classes="lineIcon" Data="{StaticResource ShareIcon}" />
-              <TextBlock Text="Share" Classes="headerLabel" />
+              <Path Classes="lineIcon" Data="{StaticResource MoreIcon}" Stretch="None" StrokeThickness="2.4" />
+              <TextBlock Text="More" Classes="headerLabel" />
               <Path Classes="lineIcon" Width="9" Height="9" Data="{StaticResource ChevronIcon}" />
             </StackPanel>
           </Button>

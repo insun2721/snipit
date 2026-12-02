@@ -18,7 +18,7 @@
     <StreamGeometry x:Key="HighlighterIcon">M 12,2.5 L 17,7.5 L 9,15.5 L 4,15.5 L 4,10.5 Z M 9.5,5 L 14.5,10 M 3,18 L 17,18</StreamGeometry>
     <StreamGeometry x:Key="MosaicIcon">M 3,3 L 17,3 17,17 3,17 Z M 3,8.5 L 17,8.5 M 3,13 L 17,13 M 8.5,3 L 8.5,17 M 13,3 L 13,17</StreamGeometry>
     <StreamGeometry x:Key="BlurIcon">M 10,3 C 10,3 4.5,9 4.5,12.5 A 5.5,5.5 0 0 0 15.5,12.5 C 15.5,9 10,3 10,3 Z</StreamGeometry>
-    <StreamGeometry x:Key="ShareIcon">M 10,12 L 10,3 M 6.5,6.5 L 10,3 L 13.5,6.5 M 4,10 L 4,17 L 16,17 L 16,10</StreamGeometry>
+    <StreamGeometry x:Key="MoreIcon">M 2.5,8 L 2.51,8 M 8,8 L 8.01,8 M 13.5,8 L 13.51,8</StreamGeometry>
     <StreamGeometry x:Key="SettingsIcon">M 8.28,4.36 L 8.59,2.02 L 11.41,2.02 L 11.72,4.36 L 12.77,4.79 L 14.65,3.36 L 16.64,5.35 L 15.21,7.23 L 15.64,8.28 L 17.98,8.59 L 17.98,11.41 L 15.64,11.72 L 15.21,12.77 L 16.64,14.65 L 14.65,16.64 L 12.77,15.21 L 11.72,15.64 L 11.41,17.98 L 8.59,17.98 L 8.28,15.64 L 7.23,15.21 L 5.35,16.64 L 3.36,14.65 L 4.79,12.77 L 4.36,11.72 L 2.02,11.41 L 2.02,8.59 L 4.36,8.28 L 4.79,7.23 L 3.36,5.35 L 5.35,3.36 L 7.23,4.79 Z M 10,7.4 A 2.6,2.6 0 1 1 10,12.6 A 2.6,2.6 0 1 1 10,7.4 Z</StreamGeometry>
     <StreamGeometry x:Key="DesktopIcon">M 3,4 L 17,4 17,13 3,13 Z M 7,17 L 13,17 M 10,13 L 10,17</StreamGeometry>
     <StreamGeometry x:Key="WindowIcon">M 3,4 L 17,4 17,16 3,16 Z M 3,8 L 17,8</StreamGeometry>
