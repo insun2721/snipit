@@ -10,6 +10,7 @@ namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("linux")]
 internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();

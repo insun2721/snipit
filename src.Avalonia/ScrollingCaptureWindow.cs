@@ -11,6 +11,7 @@ namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("linux")]
 internal static class ScrollingCaptureWindow
 {
     private const string NoTarget = "Point at a page or list in another window that scrolls, then start the scrolling capture again.";
@@ -69,7 +70,7 @@ internal static class ScrollingCaptureWindow
             ScreenAccess.ExcludeFromCapture(toolbar);
             escape = ScreenAccess.TakeEscape(toolbar, Finish);
             ScreenAccess.BringToFront(view);
-            summary.Text = UiLanguage.Get(OperatingSystem.IsMacOS()
+            summary.Text = UiLanguage.Get(OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()
                 ? "Scrolling and capturing · keep the pointer on the page · Esc keeps what is captured"
                 : "Scrolling and capturing · Esc keeps what is captured");
             await Task.Delay(180, stop.Token);
@@ -85,8 +86,12 @@ internal static class ScrollingCaptureWindow
             var largestStep = 0;
             var still = 0;
             var lost = 0;
-            // A Mac only scrolls an app at the pointer, so it starts there.
-            var throughPointer = OperatingSystem.IsMacOS();
+            // A Mac and Linux only scroll another app at the pointer, so they start there.
+            var throughPointer = OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
+            // A Wayland desktop without remote control lets the user scroll; SnipIt joins what passes until Finish.
+            var manual = !ScreenAccess.ScrollsByItself;
+            if (manual)
+                summary.Text = UiLanguage.Get("Scroll the page yourself · Finish keeps what is captured");
             while (!stop.IsCancellationRequested)
             {
                 if (escape is null && ScreenAccess.EscapeDown())
@@ -101,7 +106,7 @@ internal static class ScrollingCaptureWindow
                     continue;
                 }
                 // After a frame that could not be placed, look again before moving further away from the last match.
-                if (!(lost == 0 ? ScreenAccess.ScrollDown(view, notches, throughPointer) : ScreenAccess.IsStillThere(view)))
+                if (!manual && !(lost == 0 ? ScreenAccess.ScrollDown(view, notches, throughPointer) : ScreenAccess.IsStillThere(view)))
                 {
                     // A target that went away keeps what was joined so far; with nothing joined there is no capture.
                     ended = image.Height > areaHeight || throughPointer;
@@ -109,7 +114,7 @@ internal static class ScrollingCaptureWindow
                         problem = TargetChanged;
                     break;
                 }
-                await Task.Delay(320, stop.Token);
+                await Task.Delay(manual ? 200 : 320, stop.Token);
 
                 var before = image.Height;
                 var state = await Task.Run(() => image.Add(ScreenAccess.Snapshot(area, false)), stop.Token);
@@ -127,6 +132,8 @@ internal static class ScrollingCaptureWindow
                         break;
                     }
                 }
+                else if (manual)
+                    continue;
                 else if (state == ScrollFrame.LostOverlap)
                 {
                     if (++lost >= 3)

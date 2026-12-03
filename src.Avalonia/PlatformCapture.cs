@@ -14,7 +14,7 @@ internal static class PlatformCapture
     internal static async Task<byte[]?> CaptureAsync(CaptureMode mode, bool cursor, CancellationToken cancellationToken)
     {
         if (OperatingSystem.IsLinux())
-            return await LinuxPortal.CaptureAsync(cancellationToken);
+            return await LinuxPortal.CaptureAsync(mode != CaptureMode.Desktop, cancellationToken);
         if (OperatingSystem.IsMacOS())
             return await CaptureMacAsync(mode switch
             {

@@ -18,12 +18,13 @@ internal sealed partial class EditorWindow
         }
         if (mode == CaptureMode.Gif)
         {
-            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && recording is not null)
+            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) && recording is not null)
             {
                 recording.Stop();
                 return Task.CompletedTask;
             }
-            return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? RunAsync(RecordGifAsync) : Task.CompletedTask;
+            return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()
+                ? RunAsync(RecordGifAsync) : Task.CompletedTask;
         }
         if (OperatingSystem.IsWindows() && atPointer && (mode is CaptureMode.Region or CaptureMode.Desktop or CaptureMode.Window) &&
             WindowsCapture.ForegroundClient() is { } foreground &&
@@ -52,6 +53,7 @@ internal sealed partial class EditorWindow
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     private async Task RecordGifAsync()
     {
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
@@ -63,8 +65,8 @@ internal sealed partial class EditorWindow
         var token = closing.Token;
         await DismissCaptureNotificationsAsync(token);
         var prior = WindowState;
-        // A Mac hides the editor rather than send it to the Dock, which takes longer and stays in the way.
-        var hide = OperatingSystem.IsMacOS() && IsVisible;
+        // A Mac and Linux hide the editor rather than minimize it, which takes longer and stays in the way.
+        var hide = (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) && IsVisible;
         var minimize = !hide && IsVisible && prior != WindowState.Minimized;
         byte[]? gif;
         var diskFull = false;
@@ -80,6 +82,11 @@ internal sealed partial class EditorWindow
             var selection = await new GifSelectionWindow(Math.Clamp(preferences.GifMaxSeconds, 1, 180), fps) { Icon = Icon }
                 .SelectAsync(token);
             if (selection is not { } area)
+                return;
+            // On Wayland the desktop asks which screen to share; the recording reads the area from that cast.
+            using var cast = OperatingSystem.IsLinux() && !LinuxSession.IsX11
+                ? await LinuxScreenCast.StartAsync(preferences.IncludeCursor, scroll: false, token) : null;
+            if (OperatingSystem.IsLinux() && !LinuxSession.IsX11 && cast is null)
                 return;
 
             recording = new GifRecordingWindow(area, preferences, token);
@@ -216,6 +223,8 @@ internal sealed partial class EditorWindow
             ? await CaptureWindowsAsync(mode, editOnEscape, atPointer, cancellationToken)
             : OperatingSystem.IsMacOS() && mode == CaptureMode.Scrolling
             ? (await CaptureMacScrollingAsync(atPointer, cancellationToken), true)
+            : OperatingSystem.IsLinux()
+            ? await CaptureLinuxAsync(mode, atPointer, cancellationToken)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
                 ? await CaptureWithEditorHiddenAsync(token => PlatformCapture.CaptureAsync(mode, preferences.IncludeCursor, token),
                     cancellationToken)
@@ -228,7 +237,7 @@ internal sealed partial class EditorWindow
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && preferences.PlayCaptureSound)
+        if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) && preferences.PlayCaptureSound)
             ScreenAccess.PlaySound();
         await FinishStillCaptureAsync(bytes, mode, forceEditor, pin);
     }
@@ -402,8 +411,87 @@ internal sealed partial class EditorWindow
         }
     }
 
+    // X11 reads the screen and windows itself: the area is dragged on a still copy of the screen, a window is
+    // clicked, and full screen is the display under the pointer. Wayland lets the desktop's screenshot dialog
+    // choose an area or window, and takes the whole screen without asking.
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureLinuxAsync(CaptureMode mode, bool atPointer, CancellationToken cancellationToken)
+    {
+        if (mode == CaptureMode.Scrolling)
+            return (await CaptureLinuxScrollingAsync(atPointer, cancellationToken), true);
+        if (!LinuxSession.IsX11)
+            return (await CaptureWithEditorHiddenAsync(token => LinuxPortal.CaptureAsync(mode != CaptureMode.Desktop, token),
+                cancellationToken), false);
+        var cursor = preferences.IncludeCursor;
+        return (await CaptureWithEditorHiddenAsync(async token =>
+        {
+            if (mode == CaptureMode.Desktop)
+            {
+                var pointer = LinuxX11.PointerPosition();
+                var bounds = (Screens.ScreenFromPoint(pointer) ?? Screens.Primary)?.Bounds ?? LinuxX11.DesktopBounds();
+                return await Task.Run(() => LinuxX11.Snapshot(bounds, cursor), token);
+            }
+            var picked = await LinuxScreenPicker.PickAsync(Screens.All,
+                mode == CaptureMode.Window ? LinuxScreenPicker.Choice.Window : LinuxScreenPicker.Choice.Area, cursor, token);
+            if (picked is null)
+                return null;
+            if (picked.Image is { } image)
+                return image;
+            if (LinuxX11.WindowAt(picked.Point, skipOwn: true) is not { } window)
+                throw new InvalidOperationException("No window is at that place to capture.");
+            LinuxX11.BringToFront(window.Handle);
+            await Task.Delay(200, token);
+            var frame = LinuxX11.FrameBounds(window).Intersect(LinuxX11.DesktopBounds());
+            return await Task.Run(() => LinuxX11.Snapshot(frame, cursor), token);
+        }, cancellationToken), false);
+    }
+
+    // X11 scrolls the page under the pointer, or a clicked one. Wayland cannot see other apps' windows: after the
+    // desktop has allowed the screen cast, the part that scrolls is dragged out on a still copy of the screen.
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private async Task<byte[]?> CaptureLinuxScrollingAsync(bool atPointer, CancellationToken cancellationToken)
+    {
+        var start = atPointer && LinuxSession.IsX11 && LinuxX11.PointerPosition() is var at && !LinuxX11.IsOwnWindowAt(at)
+            ? at : (PixelPoint?)null;
+        var restoreEditor = IsVisible;
+        if (restoreEditor)
+            Hide();
+        LinuxScreenCast? cast = null;
+        try
+        {
+            if (restoreEditor)
+                await Task.Delay(200, cancellationToken);
+            if (!LinuxSession.IsX11)
+            {
+                cast = await LinuxScreenCast.StartAsync(cursor: false, scroll: true, cancellationToken);
+                if (cast is null)
+                    return null;
+                var area = await LinuxScreenPicker.PickAsync(Screens.All, LinuxScreenPicker.Choice.ScrollArea, false, cancellationToken);
+                if (area?.Area is not { } dragged)
+                    return null;
+                cast.ScrollArea = dragged;
+                start = dragged.Center;
+            }
+            else if (start is null)
+            {
+                start = (await LinuxScreenPicker.PickAsync(Screens.All, LinuxScreenPicker.Choice.Point, false, cancellationToken))?.Point;
+                if (start is null)
+                    return null;
+                await Task.Delay(180, cancellationToken);
+            }
+            return await CaptureScrollingAsync(start.Value, !restoreEditor, cancellationToken);
+        }
+        finally
+        {
+            cast?.Dispose();
+            if (restoreEditor && !cancellationToken.IsCancellationRequested)
+                Show();
+        }
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     private async Task<byte[]?> CaptureScrollingAsync(PixelPoint point, bool editorOutOfSight, CancellationToken cancellationToken)
     {
         try

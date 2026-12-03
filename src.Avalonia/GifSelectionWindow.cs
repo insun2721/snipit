@@ -11,6 +11,7 @@ namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("linux")]
 internal sealed class GifSelectionWindow : Window
 {
     private readonly TaskCompletionSource<PixelRect?> selection = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -187,6 +188,7 @@ internal sealed class GifSelectionWindow : Window
 
 [SupportedOSPlatform("windows")]
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("linux")]
 internal sealed class RecordingFrame : Window
 {
     private const int Stroke = 3;
@@ -215,6 +217,8 @@ internal sealed class RecordingFrame : Window
             // The hole in the native window matches the recorded pixels, so the frame does not block mouse input or enter the GIF.
             WindowsCapture.SetCaptureFrame(hwnd, region.Size, Stroke);
         }
+        else if (OperatingSystem.IsLinux())
+            Background = red;
         else
         {
             // A clear window with a red edge; it lets clicks through and stays out of the capture once shown.
@@ -236,6 +240,11 @@ internal sealed class RecordingFrame : Window
         {
             MacScreen.MakeOutline(this);
             MacScreen.ExcludeFromCapture(this);
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            // Only a ring around the recorded pixels is left of the window, and clicks pass through it.
+            LinuxX11.MakeOutline(this, bounds.Size, Stroke);
         }
     }
 }

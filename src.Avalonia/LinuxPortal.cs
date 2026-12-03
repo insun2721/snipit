@@ -6,7 +6,6 @@ internal static class LinuxPortal
 {
     private const string Service = "org.freedesktop.portal.Desktop";
     private static readonly ObjectPath Desktop = new("/org/freedesktop/portal/desktop");
-    private const string CaptureShortcut = "capture";
     private static string Token() => $"snipit_{Guid.NewGuid():N}";
 
     internal static async Task<bool> HasTrayAsync()
@@ -25,7 +24,8 @@ internal static class LinuxPortal
         }
     }
 
-    internal static async Task<byte[]?> CaptureAsync(CancellationToken cancellationToken)
+    // interactive lets the desktop ask for an area or window; otherwise it takes the whole screen.
+    internal static async Task<byte[]?> CaptureAsync(bool interactive, CancellationToken cancellationToken)
     {
         using var connection = new Connection(Address.Session);
         var info = await connection.ConnectAsync().WaitAsync(cancellationToken);
@@ -34,7 +34,7 @@ internal static class LinuxPortal
             screenshot.ScreenshotAsync("", new Dictionary<string, object>
             {
                 ["handle_token"] = token,
-                ["interactive"] = true
+                ["interactive"] = interactive
             }), cancellationToken);
 
         if (result is null)
@@ -46,7 +46,10 @@ internal static class LinuxPortal
         return await File.ReadAllBytesAsync(file.LocalPath, cancellationToken);
     }
 
-    internal static async Task RunGlobalShortcutAsync(Action activate, CancellationToken cancellationToken)
+    // Binds one shortcut per capture mode; the desktop may ask the user to confirm or change them. The bindings are
+    // given as suggestions in SnipIt's own form, such as Ctrl+Shift+C.
+    internal static async Task RunGlobalShortcutsAsync(IReadOnlyDictionary<CaptureMode, string> bindings, Action<CaptureMode> activate,
+        CancellationToken cancellationToken)
     {
         using var connection = new Connection(Address.Session);
         var info = await connection.ConnectAsync().WaitAsync(cancellationToken);
@@ -68,20 +71,43 @@ internal static class LinuxPortal
         var session = value is ObjectPath path ? path : new ObjectPath((string)value);
         using var activated = await shortcuts.WatchActivatedAsync(signal =>
         {
-            if (signal.Session.Equals(session) && signal.Shortcut == CaptureShortcut)
-                activate();
+            if (signal.Session.Equals(session) && Enum.TryParse<CaptureMode>(signal.Shortcut, out var mode))
+                activate(mode);
         }).WaitAsync(cancellationToken);
+        var wanted = bindings.Select(binding =>
+        {
+            var options = new Dictionary<string, object> { ["description"] = UiLanguage.Get(EditorWindow.CaptureModeLabel(binding.Key)) };
+            if (Trigger(binding.Value) is { } trigger)
+                options["preferred_trigger"] = trigger;
+            return (binding.Key.ToString(), (IDictionary<string, object>)options);
+        }).ToArray();
         var bound = await RequestAsync(connection, info.LocalName, token =>
-            shortcuts.BindShortcutsAsync(session,
-                [(CaptureShortcut, new Dictionary<string, object>
-                {
-                    ["description"] = "Capture with SnipIt",
-                    ["preferred_trigger"] = "CTRL+SHIFT+c"
-                })],
-                "", new Dictionary<string, object> { ["handle_token"] = token }), cancellationToken);
+            shortcuts.BindShortcutsAsync(session, wanted, "", new Dictionary<string, object> { ["handle_token"] = token }), cancellationToken);
 
         if (bound is not null)
             await Task.Delay(Timeout.Infinite, cancellationToken);
+    }
+
+    // Ctrl+Shift+C as the shortcut form of the XDG specification, CTRL+SHIFT+c.
+    private static string? Trigger(string binding)
+    {
+        var parts = binding.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return null;
+        var modifiers = parts[..^1].Select(part => part.ToLowerInvariant() switch
+        {
+            "ctrl" or "control" => "CTRL", "shift" => "SHIFT", "alt" => "ALT", "win" or "super" or "meta" => "LOGO", _ => null
+        }).ToArray();
+        if (modifiers.Any(modifier => modifier is null))
+            return null;
+        var key = parts[^1] switch
+        {
+            var name when name.Equals("PrintScreen", StringComparison.OrdinalIgnoreCase) => "Print",
+            { Length: 1 } letter => letter.ToLowerInvariant(),
+            { Length: 2 } digit when digit[0] == 'D' && char.IsDigit(digit[1]) => digit[1..],
+            var name => name
+        };
+        return string.Join("+", modifiers.Append(key));
     }
 
     private static async Task<IDictionary<string, object>?> RequestAsync(Connection connection, string sender,

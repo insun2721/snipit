@@ -173,6 +173,22 @@ internal static class UiLanguage
         ["Use unique global shortcuts with ⌘ or ⌥, such as ⌘⇧C."] = "⌘⇧C처럼 ⌘ 또는 ⌥를 포함한 서로 다른 전역 단축키를 지정하세요.",
         ["Could not listen for global shortcuts."] = "전역 단축키를 등록하지 못했습니다.",
         ["Open at login"] = "로그인 시 열기",
+        ["Drag over the area to capture, or click a window · Esc cancels"] = "캡처할 영역을 드래그하거나 창을 클릭하세요 · Esc로 취소",
+        ["Click the window to capture · Esc cancels"] = "캡처할 창을 클릭하세요 · Esc로 취소",
+        ["Drag over the part of the window that scrolls · Esc cancels"] = "스크롤되는 부분을 드래그해 지정하세요 · Esc로 취소",
+        ["No window is at that place to capture."] = "그 위치에 캡처할 창이 없습니다.",
+        ["On Wayland the desktop may ask to confirm these shortcuts, and they can be changed in its keyboard settings."] =
+            "Wayland에서는 데스크톱이 단축키 확인을 요청할 수 있으며, 데스크톱의 키보드 설정에서 바꿀 수 있습니다.",
+        ["Global shortcuts are not available on this desktop. Use the tray or this window to capture."] =
+            "이 데스크톱에서는 전역 단축키를 쓸 수 없습니다. 트레이나 이 창에서 캡처하세요.",
+        ["Scroll the page yourself · Finish keeps what is captured"] = "페이지를 직접 스크롤하세요 · 완료를 누르면 여기까지 저장",
+        ["The desktop did not share a screen."] = "데스크톱이 화면을 공유하지 않았습니다.",
+        ["Recording the screen on Wayland needs GStreamer with its PipeWire plugin (gstreamer1.0-pipewire or pipewire-gstreamer)."] =
+            "Wayland에서 화면을 녹화하려면 GStreamer PipeWire 플러그인(gstreamer1.0-pipewire 또는 pipewire-gstreamer)이 필요합니다.",
+        ["No picture came from the shared screen. Recording on Wayland needs GStreamer with its PipeWire plugin (gstreamer1.0-pipewire or pipewire-gstreamer)."] =
+            "공유된 화면에서 영상이 오지 않았습니다. Wayland에서 녹화하려면 GStreamer PipeWire 플러그인(gstreamer1.0-pipewire 또는 pipewire-gstreamer)이 필요합니다.",
+        ["SnipIt needs a 24-bit colour X display to read the screen."] = "화면을 읽으려면 24비트 색상 X 디스플레이가 필요합니다.",
+        ["Could not connect to the X server."] = "X 서버에 연결하지 못했습니다.",
         ["Scrolling and capturing · keep the pointer on the page · Esc keeps what is captured"] =
             "스크롤하며 캡처 중 · 포인터를 페이지 위에 두세요 · Esc를 누르면 여기까지 저장",
         ["Click the page or list to capture while it scrolls · Esc cancels"] = "스크롤하며 캡처할 페이지나 목록을 클릭하세요 · Esc로 취소",
