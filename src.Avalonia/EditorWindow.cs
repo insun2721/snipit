@@ -31,6 +31,8 @@ internal sealed partial class EditorWindow : Window
     private Bitmap? clipboardBitmap;
     private WindowsCaptureShortcuts? windowsShortcuts;
     private MacCaptureShortcuts? macShortcuts;
+    private IDisposable? linuxShortcuts;
+    private CancellationTokenSource? linuxPortalShortcuts;
     private byte[]? lastSilentCapture;
     private CaptureHistory.Entry? lastSilentHistory;
     private CaptureHistory.Entry? historyEntry;
@@ -158,8 +160,6 @@ internal sealed partial class EditorWindow : Window
             if (initialized)
                 return;
             initialized = true;
-            if (OperatingSystem.IsLinux())
-                _ = RegisterLinuxShortcutAsync();
             ApplyPreferences();
             HistoryPanel.Reload();
             _ = Task.Run(DragExport.Cleanup);
@@ -175,6 +175,8 @@ internal sealed partial class EditorWindow : Window
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
             macShortcuts?.Dispose();
+            linuxShortcuts?.Dispose();
+            linuxPortalShortcuts?.Cancel();
             Surface.AnimationFrame = null;
             gifPlayback?.Dispose();
             Surface.Document?.Dispose();
@@ -379,14 +381,16 @@ internal sealed partial class EditorWindow : Window
             var oldHistoryLimit = preferences.HistoryLimit;
             if (!await new SettingsWindow(preferences, ShowUpdatesAsync) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
-            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && preferences.RunAtLogin != oldLogin)
+            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) && preferences.RunAtLogin != oldLogin)
             {
                 try
                 {
                     if (OperatingSystem.IsWindows())
                         WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin);
-                    else
+                    else if (OperatingSystem.IsMacOS())
                         MacLoginItem.Apply(preferences.RunAtLogin);
+                    else if (OperatingSystem.IsLinux())
+                        LinuxDesktop.ApplyLoginSetting(preferences.RunAtLogin);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
@@ -457,6 +461,11 @@ internal sealed partial class EditorWindow : Window
             ApplyMacShortcuts();
             return;
         }
+        if (OperatingSystem.IsLinux())
+        {
+            ApplyLinuxShortcuts();
+            return;
+        }
         if (!OperatingSystem.IsWindows())
             return;
 
@@ -481,7 +490,7 @@ internal sealed partial class EditorWindow : Window
     private void ApplyMacShortcuts()
     {
         foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem), (CaptureMode.Desktop, DesktopModeItem),
-            (CaptureMode.Window, WindowModeItem) })
+            (CaptureMode.Window, WindowModeItem), (CaptureMode.Gif, GifModeItem), (CaptureMode.Scrolling, ScrollingModeItem) })
             item.InputGesture = MacCaptureShortcuts.Gesture(preferences.CaptureKeys[mode]);
         macShortcuts?.Dispose();
         macShortcuts = null;
@@ -497,6 +506,63 @@ internal sealed partial class EditorWindow : Window
         {
             SetShortcutStatus(exception.Message);
         }
+    }
+
+    // X11 takes the keys from the whole desktop itself. Wayland hands the shortcuts to the desktop's GlobalShortcuts
+    // portal, which may ask the user to confirm them; the bindings are only suggestions there.
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private void ApplyLinuxShortcuts()
+    {
+        foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem), (CaptureMode.Desktop, DesktopModeItem),
+            (CaptureMode.Window, WindowModeItem), (CaptureMode.Gif, GifModeItem), (CaptureMode.Scrolling, ScrollingModeItem) })
+            item.InputGesture = LinuxX11.TryParse(preferences.CaptureKeys[mode], out _, out _, out var gesture) ? gesture : null;
+        linuxShortcuts?.Dispose();
+        linuxShortcuts = null;
+        linuxPortalShortcuts?.Cancel();
+        linuxPortalShortcuts = null;
+        async void Capture(CaptureMode mode) => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true);
+        if (LinuxSession.IsX11)
+        {
+            try
+            {
+                var keys = new List<(uint, uint, Action)>();
+                var names = new Dictionary<(uint, uint), string>();
+                foreach (var (mode, binding) in preferences.CaptureKeys)
+                {
+                    if (binding.Length == 0 || !LinuxX11.TryParse(binding, out var symbol, out var modifiers, out _))
+                        continue;
+                    keys.Add((symbol, modifiers, () => Capture(mode)));
+                    names[(symbol, modifiers)] = binding;
+                }
+                var grab = new LinuxX11.KeyGrab(keys);
+                linuxShortcuts = grab;
+                SetShortcutStatus(grab.Failed.Count > 0
+                    ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.",
+                        string.Join(", ", grab.Failed.Select(key => names.GetValueOrDefault(key, "?"))))
+                    : "");
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                SetShortcutStatus(exception.Message);
+            }
+            return;
+        }
+        var portal = new CancellationTokenSource();
+        linuxPortalShortcuts = portal;
+        // Every mode is offered, so one without a binding here can still get a shortcut in the desktop's settings.
+        var bindings = preferences.CaptureKeys.ToDictionary(binding => binding.Key, binding => binding.Value);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await LinuxPortal.RunGlobalShortcutsAsync(bindings, mode => Dispatcher.UIThread.Post(() => Capture(mode)), portal.Token);
+            }
+            catch (OperationCanceledException) when (portal.IsCancellationRequested) { }
+            catch (Exception) when (!portal.IsCancellationRequested)
+            {
+                Dispatcher.UIThread.Post(() => SetShortcutStatus("Global shortcuts are not available on this desktop. Use the tray or this window to capture."));
+            }
+        });
     }
 
     private void SaveCurrentHistory()
@@ -542,22 +608,6 @@ internal sealed partial class EditorWindow : Window
                     item.IsChecked = item == button;
             };
             ColorPalette.Children.Add(button);
-        }
-    }
-
-    private async Task RegisterLinuxShortcutAsync()
-    {
-        try
-        {
-            await LinuxPortal.RunGlobalShortcutAsync(
-                () => Dispatcher.UIThread.Post(async () => await RunCaptureAsync(CaptureMode.Region)), closing.Token);
-            if (!closing.IsCancellationRequested)
-                SetShortcutStatus("Ctrl+Shift+C is available in this window.");
-        }
-        catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
-        catch (Exception) when (!closing.IsCancellationRequested)
-        {
-            SetShortcutStatus("Ctrl+Shift+C is available in this window.");
         }
     }
 

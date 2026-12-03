@@ -63,13 +63,11 @@ internal sealed partial class EditorWindow
         }
 
         Heading("Capture");
-        if (OperatingSystem.IsWindows())
+        foreach (var (mode, binding) in preferences.CaptureKeys)
         {
-            foreach (var (mode, binding) in preferences.CaptureKeys)
-                Row(CaptureModeLabel(mode), binding.Length == 0 ? UiLanguage.Get("Not assigned") : binding);
+            var shown = !OperatingSystem.IsMacOS() ? binding : MacCaptureShortcuts.TryParse(binding, out _) ? MacCaptureShortcuts.Display(binding) : "";
+            Row(CaptureModeLabel(mode), shown.Length == 0 ? UiLanguage.Get("Not assigned") : shown);
         }
-        else
-            Row("Select area", OperatingSystem.IsMacOS() ? "⌘⇧C" : "Ctrl+Shift+C");
         Row("Cancel the selection", "Esc");
 
         Heading("Editor");

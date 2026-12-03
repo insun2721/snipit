@@ -125,7 +125,7 @@ internal sealed partial class App : Application
         Add("Open SnipIt", editor.ShowEditor);
         Add("Select area", async () => await editor.RunCaptureAsync(CaptureMode.Region, editOnEscape: true));
         Add("Capture and pin", async () => await editor.RunCaptureAsync(CaptureMode.Region, pin: true));
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
         {
             Add("Full screen", async () => await editor.RunCaptureAsync(CaptureMode.Desktop));
             Add("Active window", async () => await editor.RunCaptureAsync(CaptureMode.Window));
