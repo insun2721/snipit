@@ -6,12 +6,23 @@ namespace SnipIt.Desktop;
 
 internal static class PlatformCapture
 {
-    internal static async Task<byte[]?> CaptureAsync(CancellationToken cancellationToken)
+    internal static async Task<byte[]?> CaptureAsync(CancellationToken cancellationToken) =>
+        await CaptureAsync(CaptureMode.Region, false, cancellationToken);
+
+    // macOS captures with its own screenshot tool: an area or a clicked window chosen on screen, or the whole display
+    // under the pointer. Linux always lets the desktop's portal ask what to capture.
+    internal static async Task<byte[]?> CaptureAsync(CaptureMode mode, bool cursor, CancellationToken cancellationToken)
     {
         if (OperatingSystem.IsLinux())
             return await LinuxPortal.CaptureAsync(cancellationToken);
         if (OperatingSystem.IsMacOS())
-            return await CaptureMacAsync(cancellationToken);
+            return await CaptureMacAsync(mode switch
+            {
+                // -w only lets a window be picked; -o leaves out its shadow.
+                CaptureMode.Window => ["-i", "-w", "-o"],
+                CaptureMode.Desktop => cursor ? ["-C", "-D", PointerDisplay().ToString()] : ["-D", PointerDisplay().ToString()],
+                _ => ["-i"]
+            }, cancellationToken);
         if (OperatingSystem.IsWindows())
             return (await WindowsCapture.SnapshotAsync(cancellationToken)).Png;
 
@@ -35,7 +46,54 @@ internal static class PlatformCapture
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool CGRequestScreenCaptureAccess();
 
-    private static async Task<byte[]?> CaptureMacAsync(CancellationToken cancellationToken)
+    // The number screencapture -D gives the display under the pointer: its place in the active display list, from 1.
+    [SupportedOSPlatform("macos")]
+    private static int PointerDisplay()
+    {
+        var pointerEvent = CGEventCreate(IntPtr.Zero);
+        if (pointerEvent == IntPtr.Zero)
+            return 1;
+        try
+        {
+            var location = CGEventGetLocation(pointerEvent);
+            var displays = new uint[1];
+            if (CGGetDisplaysWithPoint(location, 1, displays, out var found) != 0 || found == 0)
+                return 1;
+            var active = new uint[16];
+            if (CGGetActiveDisplayList((uint)active.Length, active, out var count) != 0)
+                return 1;
+            var index = Array.IndexOf(active, displays[0], 0, (int)count);
+            return index < 0 ? 1 : index + 1;
+        }
+        finally
+        {
+            CFRelease(pointerEvent);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CGPoint
+    {
+        internal double X;
+        internal double Y;
+    }
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern IntPtr CGEventCreate(IntPtr source);
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern CGPoint CGEventGetLocation(IntPtr pointerEvent);
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern int CGGetDisplaysWithPoint(CGPoint point, uint maxDisplays, [Out] uint[] displays, out uint matching);
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern int CGGetActiveDisplayList(uint maxDisplays, [Out] uint[] displays, out uint count);
+
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+    private static extern void CFRelease(IntPtr value);
+
+    private static async Task<byte[]?> CaptureMacAsync(string[] mode, CancellationToken cancellationToken)
     {
         var path = Path.Combine(Path.GetTempPath(), $"snipit-{Guid.NewGuid():N}.png");
         var start = new ProcessStartInfo("/usr/sbin/screencapture")
@@ -43,7 +101,7 @@ internal static class PlatformCapture
             UseShellExecute = false,
             RedirectStandardError = true
         };
-        foreach (var argument in new[] { "-i", "-x", "-t", "png", path })
+        foreach (var argument in mode.Concat(["-x", "-t", "png", path]))
             start.ArgumentList.Add(argument);
 
         try

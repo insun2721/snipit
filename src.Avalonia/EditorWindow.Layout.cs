@@ -30,16 +30,21 @@ internal sealed partial class EditorWindow
         return icon;
     }
 
+    // Windows offers every capture mode and macOS the still ones; Linux has the desktop portal's single capture.
+    internal static bool HasCaptureModes => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    internal static bool CaptureModeAvailable(CaptureMode mode) => OperatingSystem.IsWindows() ||
+        mode == CaptureMode.Region || OperatingSystem.IsMacOS() && mode is CaptureMode.Desktop or CaptureMode.Window;
+
     private void InitializeCaptureModes()
     {
-        var windows = OperatingSystem.IsWindows();
         foreach (var (mode, label, icon) in CaptureModes)
         {
-            if (!windows && mode != CaptureMode.Region)
+            if (!CaptureModeAvailable(mode))
                 continue;
-            var name = windows ? label : "Capture";
+            var name = HasCaptureModes ? label : "Capture";
             Button? segment = null;
-            if (windows)
+            if (HasCaptureModes)
             {
                 segment = new Button { Classes = { "segmentAction" }, Content = LineIcon(icon) };
                 segment.Classes.Set("defaultCapture", mode == CaptureMode.Region);
@@ -97,7 +102,7 @@ internal sealed partial class EditorWindow
     }
 
     private string CaptureShortcut(CaptureMode mode) =>
-        OperatingSystem.IsMacOS() && mode == CaptureMode.Region ? "⌘⇧C" : preferences.CaptureKeys[mode];
+        OperatingSystem.IsMacOS() ? MacCaptureShortcuts.Display(preferences.CaptureKeys[mode]) : preferences.CaptureKeys[mode];
 
     private void InitializeTools()
     {

@@ -197,8 +197,9 @@ internal sealed partial class EditorWindow
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, atPointer, cancellationToken)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
-                ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
-                : await PlatformCapture.CaptureAsync(cancellationToken), false);
+                ? await CaptureWithEditorHiddenAsync(token => PlatformCapture.CaptureAsync(mode, preferences.IncludeCursor, token),
+                    cancellationToken)
+                : await PlatformCapture.CaptureAsync(mode, preferences.IncludeCursor, cancellationToken), false);
 
         if (bytes is null)
         {

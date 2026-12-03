@@ -170,6 +170,8 @@ internal static class UiLanguage
         ["Reset opacity (100%)"] = "불투명도 초기화 (100%)",
         ["Confirm delete all ({0})"] = "전체 삭제 확인 ({0}개)",
         ["Captured {0}"] = "{0} 캡처",
+        ["Use unique global shortcuts with ⌘ or ⌥, such as ⌘⇧C."] = "⌘⇧C처럼 ⌘ 또는 ⌥를 포함한 서로 다른 전역 단축키를 지정하세요.",
+        ["Could not listen for global shortcuts."] = "전역 단축키를 등록하지 못했습니다.",
         ["Drag into another app"] = "다른 앱으로 끌어다 놓기",
         ["Could not start dragging the image."] = "이미지 끌어 놓기를 시작하지 못했습니다.",
         ["That capture file no longer exists."] = "그 캡처 파일이 더 이상 없습니다.",
