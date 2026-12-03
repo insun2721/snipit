@@ -172,6 +172,10 @@ internal static class UiLanguage
         ["Captured {0}"] = "{0} 캡처",
         ["Use unique global shortcuts with ⌘ or ⌥, such as ⌘⇧C."] = "⌘⇧C처럼 ⌘ 또는 ⌥를 포함한 서로 다른 전역 단축키를 지정하세요.",
         ["Could not listen for global shortcuts."] = "전역 단축키를 등록하지 못했습니다.",
+        ["Open at login"] = "로그인 시 열기",
+        ["Click the page or list to capture while it scrolls · Esc cancels"] = "스크롤하며 캡처할 페이지나 목록을 클릭하세요 · Esc로 취소",
+        ["Allow SnipIt under System Settings → Privacy & Security → Accessibility so it can scroll other apps, then try again."] =
+            "다른 앱을 스크롤할 수 있도록 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 SnipIt을 허용한 뒤 다시 시도하세요.",
         ["Drag into another app"] = "다른 앱으로 끌어다 놓기",
         ["Could not start dragging the image."] = "이미지 끌어 놓기를 시작하지 못했습니다.",
         ["That capture file no longer exists."] = "그 캡처 파일이 더 이상 없습니다.",

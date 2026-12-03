@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -9,6 +10,7 @@ using Avalonia.Threading;
 namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 internal static class ScrollingCaptureWindow
 {
     private const string NoTarget = "Point at a page or list in another window that scrolls, then start the scrolling capture again.";
@@ -20,7 +22,7 @@ internal static class ScrollingCaptureWindow
     // Cancel drops it. Null means nothing was captured; a target that cannot be used is reported as an exception.
     internal static async Task<byte[]?> CaptureAsync(PixelPoint point, CancellationToken cancellationToken)
     {
-        var located = await Task.Run(() => WindowsCapture.ScrollViewAt(point), cancellationToken);
+        var located = await Task.Run(() => ScreenAccess.ScrollViewAt(point), cancellationToken);
         if (located is not { } view)
             throw new InvalidOperationException(NoTarget);
         var area = view.Area;
@@ -55,22 +57,27 @@ internal static class ScrollingCaptureWindow
 
         ScrollingImage? image = null;
         IDisposable? escape = null;
+        // Captured pixels per screen unit: 1 on Windows, 2 for points on a Retina Mac.
+        var scale = 1.0;
+        var areaHeight = area.Height;
         var ended = false;
         var limit = false;
         string? problem = null;
         try
         {
             toolbar.Show();
-            if (toolbar.TryGetPlatformHandle() is { } handle)
-                WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
-            escape = WindowsCaptureShortcuts.TakeEscape(toolbar, Finish);
-            WindowsCapture.BringToFront(view);
+            ScreenAccess.ExcludeFromCapture(toolbar);
+            escape = ScreenAccess.TakeEscape(toolbar, Finish);
+            ScreenAccess.BringToFront(view);
             summary.Text = UiLanguage.Get("Scrolling and capturing · Esc keeps what is captured");
             await Task.Delay(180, stop.Token);
-            // Windows rounds the bottom corners of a window, which reaches into a view that ends at the window's edge.
-            var corner = (int)Math.Ceiling(10 * (toolbar.Screens.ScreenFromPoint(point)?.Scaling ?? 1));
-            var edge = view.Frame.Bottom - area.Bottom < corner ? corner : 0;
-            image = await Task.Run(() => new ScrollingImage(WindowsCapture.Snapshot(area, false).Png, edge), stop.Token);
+            var first = await Task.Run(() => ScreenAccess.Snapshot(area, false), stop.Token);
+            scale = ScreenAccess.PngSize(first).Width / (double)area.Width;
+            areaHeight = (int)Math.Round(area.Height * scale);
+            // Windows and macOS round the bottom corners of a window, which reaches into a view that ends at its edge.
+            var corner = (int)Math.Ceiling(10 * (OperatingSystem.IsMacOS() ? scale : toolbar.Screens.ScreenFromPoint(point)?.Scaling ?? 1));
+            var edge = (view.Frame.Bottom - area.Bottom) * scale < corner ? corner : 0;
+            image = await Task.Run(() => new ScrollingImage(first, edge), stop.Token);
 
             var notches = 1;
             var largestStep = 0;
@@ -79,22 +86,22 @@ internal static class ScrollingCaptureWindow
             var throughPointer = false;
             while (!stop.IsCancellationRequested)
             {
-                if (escape is null && WindowsCapture.EscapeDown())
+                if (escape is null && ScreenAccess.EscapeDown())
                 {
                     Finish();
                     break;
                 }
-                if (WindowsCapture.ModifierDown())
+                if (ScreenAccess.ModifierDown())
                 {
                     summary.Text = UiLanguage.Get("Release the shortcut keys to start scrolling");
                     await Task.Delay(60, stop.Token);
                     continue;
                 }
                 // After a frame that could not be placed, look again before moving further away from the last match.
-                if (!(lost == 0 ? WindowsCapture.ScrollDown(view, notches, throughPointer) : WindowsCapture.IsStillThere(view)))
+                if (!(lost == 0 ? ScreenAccess.ScrollDown(view, notches, throughPointer) : ScreenAccess.IsStillThere(view)))
                 {
                     // A target that went away keeps what was joined so far; with nothing joined there is no capture.
-                    ended = image.Height > area.Height || throughPointer;
+                    ended = image.Height > areaHeight || throughPointer;
                     if (!ended)
                         problem = TargetChanged;
                     break;
@@ -102,15 +109,15 @@ internal static class ScrollingCaptureWindow
                 await Task.Delay(320, stop.Token);
 
                 var before = image.Height;
-                var state = await Task.Run(() => image.Add(WindowsCapture.Snapshot(area, false).Png), stop.Token);
+                var state = await Task.Run(() => image.Add(ScreenAccess.Snapshot(area, false)), stop.Token);
                 if (state is ScrollFrame.Appended or ScrollFrame.Limit)
                 {
                     still = lost = 0;
                     // Aim each turn at about a third of the view: quick, and two turns still overlap the last frame.
                     largestStep = Math.Max(largestStep, (image.Height - before) / notches);
                     if (largestStep > 0)
-                        notches = Math.Clamp(Math.Min(notches + 1, area.Height * 3 / 10 / largestStep), 1, 5);
-                    summary.Text = UiLanguage.Format("{0} × {1} px · Esc keeps what is captured", area.Width, image.Height);
+                        notches = Math.Clamp(Math.Min(notches + 1, areaHeight * 3 / 10 / largestStep), 1, 5);
+                    summary.Text = UiLanguage.Format("{0} × {1} px · Esc keeps what is captured", (int)Math.Round(area.Width * scale), image.Height);
                     if (state == ScrollFrame.Limit)
                     {
                         limit = ended = true;
@@ -129,7 +136,7 @@ internal static class ScrollingCaptureWindow
                 else if (++still >= 3)
                 {
                     // Nothing moved at all: try the real wheel once before deciding that this content does not scroll.
-                    if (image.Height > area.Height || throughPointer)
+                    if (image.Height > areaHeight || throughPointer)
                     {
                         ended = true;
                         break;
@@ -145,7 +152,7 @@ internal static class ScrollingCaptureWindow
             escape?.Dispose();
             if (toolbar.IsVisible)
                 toolbar.Close();
-            if (discard || !(keep || ended) || image is null || (ended && image.Height <= area.Height))
+            if (discard || !(keep || ended) || image is null || (ended && image.Height <= areaHeight))
             {
                 image?.Dispose();
                 image = null;
@@ -168,10 +175,66 @@ internal static class ScrollingCaptureWindow
                 if (keep && !limit)
                 {
                     Thread.Sleep(160);
-                    stitched.Add(WindowsCapture.Snapshot(area, false).Png);
+                    stitched.Add(ScreenAccess.Snapshot(area, false));
                 }
                 return stitched.Export();
             }, cancellationToken);
+        }
+    }
+
+    // Lets the page or list to capture be clicked, on any screen, when the capture did not start at the pointer (macOS;
+    // on Windows the capture overlay does this). Null when Esc was pressed or the choice was cancelled.
+    internal static async Task<PixelPoint?> PickPointAsync(IReadOnlyList<Screen> screens, PixelPoint? pointer, CancellationToken token)
+    {
+        var picked = new TaskCompletionSource<PixelPoint?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var windows = new List<Window>();
+        foreach (var screen in screens)
+        {
+            var hint = new Border
+            {
+                Classes = { "secondaryPanel" }, Padding = new Thickness(14, 10), Margin = new Thickness(0, 72, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+                Child = new TextBlock { Text = UiLanguage.Get("Click the page or list to capture while it scrolls · Esc cancels") }
+            };
+            var window = new Window
+            {
+                Title = "SnipIt — Scrolling capture", Classes = { "secondary" },
+                WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, Topmost = true, CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Position = screen.Bounds.TopLeft,
+                Width = screen.Bounds.Width / screen.Scaling, Height = screen.Bounds.Height / screen.Scaling,
+                TransparencyLevelHint = [WindowTransparencyLevel.Transparent],
+                // Faintly shaded: a clear window would let the click through to the app below.
+                Background = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
+                Cursor = new Cursor(StandardCursorType.Cross),
+                Content = new Grid { Children = { hint } }
+            };
+            window.PointerPressed += (_, e) => picked.TrySetResult(window.PointToScreen(e.GetPosition(window)));
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    picked.TrySetResult(null);
+            };
+            window.Closed += (_, _) => picked.TrySetResult(null);
+            windows.Add(window);
+        }
+        using var cancellation = token.Register(() => picked.TrySetResult(null));
+        IDisposable? escape = null;
+        try
+        {
+            foreach (var window in windows)
+                window.Show();
+            var under = pointer is { } point ? windows.FirstOrDefault(window =>
+                new PixelRect(window.Position, PixelSize.FromSize(window.ClientSize, 1)).Contains(point)) : null;
+            (under ?? windows.FirstOrDefault())?.Activate();
+            if (windows.Count > 0)
+                escape = ScreenAccess.TakeEscape(windows[0], () => picked.TrySetResult(null));
+            return await picked.Task;
+        }
+        finally
+        {
+            escape?.Dispose();
+            foreach (var window in windows)
+                window.Close();
         }
     }
 

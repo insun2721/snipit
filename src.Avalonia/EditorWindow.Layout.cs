@@ -30,11 +30,10 @@ internal sealed partial class EditorWindow
         return icon;
     }
 
-    // Windows offers every capture mode and macOS the still ones; Linux has the desktop portal's single capture.
+    // Windows and macOS offer every capture mode; Linux has the desktop portal's single capture.
     internal static bool HasCaptureModes => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
-    internal static bool CaptureModeAvailable(CaptureMode mode) => OperatingSystem.IsWindows() ||
-        mode == CaptureMode.Region || OperatingSystem.IsMacOS() && mode is CaptureMode.Desktop or CaptureMode.Window;
+    internal static bool CaptureModeAvailable(CaptureMode mode) => HasCaptureModes || mode == CaptureMode.Region;
 
     private void InitializeCaptureModes()
     {

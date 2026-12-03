@@ -129,9 +129,6 @@ internal sealed partial class App : Application
         {
             Add("Full screen", async () => await editor.RunCaptureAsync(CaptureMode.Desktop));
             Add("Active window", async () => await editor.RunCaptureAsync(CaptureMode.Window));
-        }
-        if (OperatingSystem.IsWindows())
-        {
             Add("Record GIF", async () => await editor.RunCaptureAsync(CaptureMode.Gif));
             Add("Scrolling capture", async () => await editor.RunCaptureAsync(CaptureMode.Scrolling));
         }

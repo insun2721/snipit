@@ -10,16 +10,19 @@ namespace SnipIt.Desktop;
 // default Ctrl+Shift+C is ⌘⇧C on a Mac.
 internal sealed class MacCaptureShortcuts : IDisposable
 {
-    // The capture modes macOS offers.
-    internal static readonly CaptureMode[] Modes = [CaptureMode.Region, CaptureMode.Desktop, CaptureMode.Window, CaptureMode.LastSilent];
+    // The capture modes macOS offers: all of those on Windows.
+    internal static readonly CaptureMode[] Modes =
+        [CaptureMode.Region, CaptureMode.Desktop, CaptureMode.Window, CaptureMode.Gif, CaptureMode.Scrolling, CaptureMode.LastSilent];
 
     private const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
     private const uint Signature = 0x536E4974; // 'SnIt'
     private const uint CommandKey = 0x0100, ShiftKey = 0x0200, OptionKey = 0x0800;
+    private const uint EscapeId = 0xE5C, EscapeKeyCode = 0x35;
     private static readonly object Gate = new();
     private static EventHandlerProc? handler;
     private static IntPtr handlerRef;
     private static MacCaptureShortcuts? current;
+    private static Action? escapePressed;
 
     private readonly Action<CaptureMode> capture;
     private readonly Dictionary<uint, CaptureMode> modes = [];
@@ -105,6 +108,38 @@ internal sealed class MacCaptureShortcuts : IDisposable
     internal static KeyGesture? Gesture(string binding) =>
         TryParse(binding, out var shortcut) ? new KeyGesture(shortcut.Key, shortcut.Gesture) : null;
 
+    // Esc on its own, whichever app is in front, while a scrolling capture or a point to start one is being chosen.
+    [SupportedOSPlatform("macos")]
+    internal static IDisposable? TakeEscape(Action pressed)
+    {
+        lock (Gate)
+            InstallHandler();
+        if (RegisterEventHotKey(EscapeKeyCode, 0, new EventHotKeyID { Signature = Signature, Id = EscapeId },
+                GetApplicationEventTarget(), 0, out var reference) != 0)
+            return null;
+        lock (Gate)
+            escapePressed = pressed;
+        return new EscapeKey(reference, pressed);
+    }
+
+    private sealed class EscapeKey(IntPtr reference, Action pressed) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed)
+                return;
+            disposed = true;
+            UnregisterEventHotKey(reference);
+            lock (Gate)
+            {
+                if (escapePressed == pressed)
+                    escapePressed = null;
+            }
+        }
+    }
+
     [SupportedOSPlatform("macos")]
     private static void InstallHandler()
     {
@@ -126,6 +161,15 @@ internal sealed class MacCaptureShortcuts : IDisposable
         if (GetEventParameter(theEvent, directObject, hotKeyIdType, IntPtr.Zero, (nuint)Marshal.SizeOf<EventHotKeyID>(),
                 IntPtr.Zero, out var id) != 0 || id.Signature != Signature)
             return -9874; // eventNotHandledErr
+        if (id.Id == EscapeId)
+        {
+            Action? escape;
+            lock (Gate)
+                escape = escapePressed;
+            if (escape is not null)
+                Dispatcher.UIThread.Post(escape);
+            return 0;
+        }
         MacCaptureShortcuts? target;
         lock (Gate)
             target = current;

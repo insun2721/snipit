@@ -9,6 +9,7 @@ using Avalonia.Threading;
 namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();
@@ -70,9 +71,9 @@ internal sealed class GifRecordingWindow : Window
         {
             try
             {
-                if (TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+                if (TryGetPlatformHandle() is not null)
                 {
-                    WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
+                    ScreenAccess.ExcludeFromCapture(this);
                     frame = new RecordingFrame(area);
                     frame.ShowFrame();
                 }
@@ -112,7 +113,12 @@ internal sealed class GifRecordingWindow : Window
                 }
                 status.Text = UiLanguage.Get("Preparing GIF…");
                 var frames = recorded;
-                var gif = await Task.Run(() => ImageExport.EncodeGif(frames.Count, frames.Read, frames.Delay, area.Width, area.Height), closing);
+                var gif = await Task.Run(() =>
+                {
+                    // Frames are at the display's resolution, which on a Mac is more pixels than the area has points.
+                    var size = ScreenAccess.PngSize(frames.Read(0));
+                    return ImageExport.EncodeGif(frames.Count, frames.Read, frames.Delay, size.Width, size.Height);
+                }, closing);
                 if (completion.TrySetResult(gif))
                     Close();
             }
@@ -186,7 +192,7 @@ internal sealed class GifRecordingWindow : Window
             {
                 closing.ThrowIfCancellationRequested();
                 var frameTime = time.Elapsed;
-                var frame = WindowsCapture.Snapshot(area, cursor).Png;
+                var frame = ScreenAccess.Snapshot(area, cursor);
                 var at = Hundredths(frameTime);
                 // A change that comes sooner than the shortest delay waits for the next capture.
                 if (last is null || at - shown[^1] >= shortestDelay && (!skipDuplicates || !frame.AsSpan().SequenceEqual(last)))

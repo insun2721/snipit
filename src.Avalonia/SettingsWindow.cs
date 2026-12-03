@@ -50,7 +50,7 @@ internal sealed class SettingsWindow : Window
         var autoPin = Check("Pin new captures above other windows", preferences.PinNewCaptures);
         var sound = Check("Play a capture sound", preferences.PlayCaptureSound);
         var startInTray = Check("Start in tray", preferences.StartInTray);
-        var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
+        var runAtLogin = Check(windows ? "Run at Windows sign-in" : "Open at login", preferences.RunAtLogin);
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
         var updates = Check("Check for SnipIt updates", preferences.CheckUpdates);
         var autoDownload = Check("Download updates automatically", preferences.AutoDownloadUpdates);
@@ -102,7 +102,7 @@ internal sealed class SettingsWindow : Window
         }
 
         var general = new List<Control> { Setting("Interface language", language), Setting("Theme", theme) };
-        if (windows)
+        if (windows || OperatingSystem.IsMacOS())
             general.Add(runAtLogin);
         general.Add(startInTray);
         AddSection("General", general.ToArray());
@@ -112,6 +112,11 @@ internal sealed class SettingsWindow : Window
         {
             capture.AddRange([cursor, sound, Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe),
                 Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            // macOS draws its own area and window selection, so its shade and magnifier settings do not apply.
+            capture.AddRange([cursor, sound, Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
         }
         AddSection("Capture", capture.ToArray());
         AddSection("Edit", fit);

@@ -379,9 +379,15 @@ internal sealed partial class EditorWindow : Window
             var oldHistoryLimit = preferences.HistoryLimit;
             if (!await new SettingsWindow(preferences, ShowUpdatesAsync) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
-            if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
+            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && preferences.RunAtLogin != oldLogin)
             {
-                try { WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin); }
+                try
+                {
+                    if (OperatingSystem.IsWindows())
+                        WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin);
+                    else
+                        MacLoginItem.Apply(preferences.RunAtLogin);
+                }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
                     preferences.RunAtLogin = oldLogin;

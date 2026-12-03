@@ -10,6 +10,7 @@ using Avalonia.Threading;
 namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 internal sealed class GifSelectionWindow : Window
 {
     private readonly TaskCompletionSource<PixelRect?> selection = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -28,7 +29,7 @@ internal sealed class GifSelectionWindow : Window
         Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
 
-        var screen = WindowsCapture.PointerPosition() is { } point ? Screens.ScreenFromPoint(point) : Screens.Primary;
+        var screen = ScreenAccess.PointerPosition() is { } point ? Screens.ScreenFromPoint(point) : Screens.Primary;
         if (screen is not null)
         {
             var work = screen.WorkingArea;
@@ -86,7 +87,7 @@ internal sealed class GifSelectionWindow : Window
                 (frameBytes, frameMilliseconds) = await Task.Run(() =>
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var length = WindowsCapture.Snapshot(bounds, false).Png.Length;
+                    var length = ScreenAccess.Snapshot(bounds, false).Length;
                     return ((long)length, watch.Elapsed.TotalMilliseconds);
                 });
             }
@@ -100,8 +101,7 @@ internal sealed class GifSelectionWindow : Window
         Opened += (_, _) =>
         {
             // Left out of screen captures, so the estimate sees what is under the window, as the recording will.
-            if (TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
-                WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
+            ScreenAccess.ExcludeFromCapture(this);
             Reestimate();
             refresh.Start();
         };
@@ -139,7 +139,9 @@ internal sealed class GifSelectionWindow : Window
             if (TopLevel.GetTopLevel(region) != this)
                 return;
             var bounds = RecordingBounds();
-            dimensions.Text = $"{bounds.Width} × {bounds.Height} px";
+            // A Mac places windows in points and records at the display's resolution, twice as many pixels on Retina.
+            var scale = OperatingSystem.IsMacOS() ? RenderScaling : 1;
+            dimensions.Text = $"{(int)Math.Round(bounds.Width * scale)} × {(int)Math.Round(bounds.Height * scale)} px";
             start.IsEnabled = bounds.Width > 0 && bounds.Height > 0;
             Reestimate();
         }
@@ -184,6 +186,7 @@ internal sealed class GifSelectionWindow : Window
 }
 
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 internal sealed class RecordingFrame : Window
 {
     private const int Stroke = 3;
@@ -199,21 +202,40 @@ internal sealed class RecordingFrame : Window
         ShowActivated = false;
         Topmost = true;
         CanResize = false;
-        Background = new SolidColorBrush(Color.FromRgb(254, 43, 55));
         Position = bounds.TopLeft;
         var scale = Screens.ScreenFromPoint(region.Center)?.Scaling ?? 1;
         Width = bounds.Width / scale;
         Height = bounds.Height / scale;
+        var red = new SolidColorBrush(Color.FromRgb(254, 43, 55));
 
-        var hwnd = TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("Could not show the recording frame.");
-        // The hole in the native window matches the recorded pixels, so the frame does not block mouse input or enter the GIF.
-        WindowsCapture.SetCaptureFrame(hwnd, region.Size, Stroke);
+        if (OperatingSystem.IsWindows())
+        {
+            Background = red;
+            var hwnd = TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("Could not show the recording frame.");
+            // The hole in the native window matches the recorded pixels, so the frame does not block mouse input or enter the GIF.
+            WindowsCapture.SetCaptureFrame(hwnd, region.Size, Stroke);
+        }
+        else
+        {
+            // A clear window with a red edge; it lets clicks through and stays out of the capture once shown.
+            TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+            Background = Brushes.Transparent;
+            Content = new Border { BorderThickness = new Thickness(Stroke), BorderBrush = red };
+        }
     }
 
     internal void ShowFrame()
     {
         Show();
-        if (TryGetPlatformHandle() is { } handle)
-            WindowsCapture.MoveOverlay(handle.Handle, bounds);
+        if (OperatingSystem.IsWindows())
+        {
+            if (TryGetPlatformHandle() is { } handle)
+                WindowsCapture.MoveOverlay(handle.Handle, bounds);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            MacScreen.MakeOutline(this);
+            MacScreen.ExcludeFromCapture(this);
+        }
     }
 }

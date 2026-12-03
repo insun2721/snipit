@@ -40,8 +40,8 @@ internal sealed record DesktopSnapshot(PixelRect Bounds, byte[] Png)
 internal readonly record struct CaptureWindow(nint Handle, PixelRect Bounds);
 
 // What a scrolling capture follows: the top-level window, where it stood, the part of it that scrolls and
-// the point the wheel is turned over.
-internal readonly record struct ScrollView(nint Root, PixelRect Frame, PixelRect Area, PixelPoint Point);
+// the point the wheel is turned over. On macOS the window is its number and Owner the app's process.
+internal readonly record struct ScrollView(nint Root, PixelRect Frame, PixelRect Area, PixelPoint Point, int Owner = 0);
 
 [SupportedOSPlatform("windows")]
 internal static class WindowsCapture
