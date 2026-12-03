@@ -30,6 +30,7 @@ internal sealed partial class EditorWindow : Window
     private string shortcutNote = "";
     private Bitmap? clipboardBitmap;
     private WindowsCaptureShortcuts? windowsShortcuts;
+    private MacCaptureShortcuts? macShortcuts;
     private byte[]? lastSilentCapture;
     private CaptureHistory.Entry? lastSilentHistory;
     private CaptureHistory.Entry? historyEntry;
@@ -71,10 +72,10 @@ internal sealed partial class EditorWindow : Window
         UiChrome.AddMenuIcons((MenuFlyout)CaptureModesButton.Flyout!);
         UiChrome.AddMenuIcons((MenuFlyout)MoreButton.Flyout!);
 
-        var windowsCaptureModes = OperatingSystem.IsWindows();
         HomeOpenButton.Click += async (_, _) => await RunAsync(OpenAsync);
-        RegionModeItem.IsVisible = DesktopModeItem.IsVisible = WindowModeItem.IsVisible =
-            GifModeItem.IsVisible = ScrollingModeItem.IsVisible = windowsCaptureModes;
+        foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem), (CaptureMode.Desktop, DesktopModeItem),
+            (CaptureMode.Window, WindowModeItem), (CaptureMode.Gif, GifModeItem), (CaptureMode.Scrolling, ScrollingModeItem) })
+            item.IsVisible = HasCaptureModes && CaptureModeAvailable(mode);
         PinCaptureModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region, pin: true);
         CaptureButton.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
         RegionModeItem.Click += async (_, _) => await RunCaptureAsync(CaptureMode.Region);
@@ -173,6 +174,7 @@ internal sealed partial class EditorWindow : Window
             ClosePinnedImages();
             if (OperatingSystem.IsWindows())
                 windowsShortcuts?.Dispose();
+            macShortcuts?.Dispose();
             Surface.AnimationFrame = null;
             gifPlayback?.Dispose();
             Surface.Document?.Dispose();
@@ -197,7 +199,7 @@ internal sealed partial class EditorWindow : Window
     // Tooltips are rebuilt from the current language and key bindings.
     private void UpdateShortcutHints()
     {
-        ToolTip.SetTip(CaptureButton, WithShortcut(OperatingSystem.IsWindows() ? "Select area" : "Capture",
+        ToolTip.SetTip(CaptureButton, WithShortcut(HasCaptureModes ? "Select area" : "Capture",
             CaptureShortcut(CaptureMode.Region)));
         UpdateCaptureModeHints();
         ToolTip.SetTip(HomeOpenButton, WithShortcut("Open image", CommandKey("O")));
@@ -377,9 +379,15 @@ internal sealed partial class EditorWindow : Window
             var oldHistoryLimit = preferences.HistoryLimit;
             if (!await new SettingsWindow(preferences, ShowUpdatesAsync) { Icon = Icon }.ShowDialog<bool>(this))
                 return;
-            if (OperatingSystem.IsWindows() && preferences.RunAtLogin != oldLogin)
+            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && preferences.RunAtLogin != oldLogin)
             {
-                try { WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin); }
+                try
+                {
+                    if (OperatingSystem.IsWindows())
+                        WindowsCapture.ApplyLoginSetting(preferences.RunAtLogin);
+                    else
+                        MacLoginItem.Apply(preferences.RunAtLogin);
+                }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
                     preferences.RunAtLogin = oldLogin;
@@ -444,6 +452,11 @@ internal sealed partial class EditorWindow : Window
         if (preferences.CheckUpdates && GitHubUpdateClient.PlatformAsset is not null)
             _ = CheckUpdatesInBackgroundAsync(closing.Token);
         UpdateShortcutHints();
+        if (OperatingSystem.IsMacOS())
+        {
+            ApplyMacShortcuts();
+            return;
+        }
         if (!OperatingSystem.IsWindows())
             return;
 
@@ -462,6 +475,28 @@ internal sealed partial class EditorWindow : Window
         SetShortcutStatus(windowsShortcuts.Unavailable.Count > 0
             ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", windowsShortcuts.Unavailable))
             : "");
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private void ApplyMacShortcuts()
+    {
+        foreach (var (mode, item) in new[] { (CaptureMode.Region, RegionModeItem), (CaptureMode.Desktop, DesktopModeItem),
+            (CaptureMode.Window, WindowModeItem) })
+            item.InputGesture = MacCaptureShortcuts.Gesture(preferences.CaptureKeys[mode]);
+        macShortcuts?.Dispose();
+        macShortcuts = null;
+        try
+        {
+            macShortcuts = new MacCaptureShortcuts(preferences.CaptureKeys,
+                async mode => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true));
+            SetShortcutStatus(macShortcuts.Unavailable.Count > 0
+                ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", macShortcuts.Unavailable))
+                : "");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            SetShortcutStatus(exception.Message);
+        }
     }
 
     private void SaveCurrentHistory()

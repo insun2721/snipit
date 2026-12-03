@@ -1,11 +1,9 @@
-using System.Runtime.Versioning;
-
 namespace SnipIt.Desktop;
 
 // Recorded GIF frames, kept in a temporary file rather than in memory so that a recording is bounded by its time
-// limit and the free disk space only. The file is opened delete-on-close: Windows removes it when it is disposed
-// and also when SnipIt ends without disposing it.
-[SupportedOSPlatform("windows")]
+// limit and the free disk space only. On Windows the file is opened delete-on-close, so it goes when it is disposed
+// and also when SnipIt ends without disposing it. Elsewhere its name is removed at once and the open file lives on
+// until it is closed.
 internal sealed class GifFrameFile : IDisposable
 {
     // Left free on the disk for the finished GIF, the capture history and everything else on the computer.
@@ -18,7 +16,9 @@ internal sealed class GifFrameFile : IDisposable
     {
         var path = Path.Combine(Path.GetTempPath(), $"SnipIt-gif-{Guid.NewGuid():N}.frames");
         file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16,
-            FileOptions.DeleteOnClose | FileOptions.SequentialScan);
+            (OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None) | FileOptions.SequentialScan);
+        if (!OperatingSystem.IsWindows())
+            File.Delete(path);
     }
 
     internal int Count => frames.Count;

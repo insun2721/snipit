@@ -18,12 +18,12 @@ internal sealed partial class EditorWindow
         }
         if (mode == CaptureMode.Gif)
         {
-            if (OperatingSystem.IsWindows() && recording is not null)
+            if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && recording is not null)
             {
                 recording.Stop();
                 return Task.CompletedTask;
             }
-            return RunAsync(RecordGifAsync);
+            return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? RunAsync(RecordGifAsync) : Task.CompletedTask;
         }
         if (OperatingSystem.IsWindows() && atPointer && (mode is CaptureMode.Region or CaptureMode.Desktop or CaptureMode.Window) &&
             WindowsCapture.ForegroundClient() is { } foreground &&
@@ -50,22 +50,32 @@ internal sealed partial class EditorWindow
         await FinishStillCaptureAsync(snapshot.Png, mode, forceEditor: false, pin: false, keepForeground: true);
     });
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
     private async Task RecordGifAsync()
     {
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
+        {
+            ShowEditor();
+            SetStatus("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
             return;
+        }
         var token = closing.Token;
         await DismissCaptureNotificationsAsync(token);
         var prior = WindowState;
-        var minimize = IsVisible && prior != WindowState.Minimized;
+        // A Mac hides the editor rather than send it to the Dock, which takes longer and stays in the way.
+        var hide = OperatingSystem.IsMacOS() && IsVisible;
+        var minimize = !hide && IsVisible && prior != WindowState.Minimized;
         byte[]? gif;
         var diskFull = false;
         if (minimize)
             WindowState = WindowState.Minimized;
+        if (hide)
+            Hide();
         try
         {
-            if (minimize)
-                await Task.Delay(350, token);
+            if (minimize || hide)
+                await Task.Delay(hide ? 200 : 350, token);
             var fps = preferences.GifFramesPerSecond is 15 or 30 or 60 ? preferences.GifFramesPerSecond : 30;
             var selection = await new GifSelectionWindow(Math.Clamp(preferences.GifMaxSeconds, 1, 180), fps) { Icon = Icon }
                 .SelectAsync(token);
@@ -82,6 +92,8 @@ internal sealed partial class EditorWindow
             recording = null;
             if (minimize && !token.IsCancellationRequested)
                 WindowState = prior;
+            if (hide && !token.IsCancellationRequested)
+                Show();
         }
         if (gif is not null)
         {
@@ -192,13 +204,22 @@ internal sealed partial class EditorWindow
             SetStatus("Allow SnipIt under System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen SnipIt.");
             return;
         }
+        if (OperatingSystem.IsMacOS() && mode == CaptureMode.Scrolling && !MacScreen.AccessibilityTrusted(prompt: true))
+        {
+            ShowEditor();
+            SetStatus("Allow SnipIt under System Settings → Privacy & Security → Accessibility so it can scroll other apps, then try again.");
+            return;
+        }
 
         await DismissCaptureNotificationsAsync(cancellationToken);
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
             ? await CaptureWindowsAsync(mode, editOnEscape, atPointer, cancellationToken)
+            : OperatingSystem.IsMacOS() && mode == CaptureMode.Scrolling
+            ? (await CaptureMacScrollingAsync(atPointer, cancellationToken), true)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
-                ? await CaptureWithEditorHiddenAsync(PlatformCapture.CaptureAsync, cancellationToken)
-                : await PlatformCapture.CaptureAsync(cancellationToken), false);
+                ? await CaptureWithEditorHiddenAsync(token => PlatformCapture.CaptureAsync(mode, preferences.IncludeCursor, token),
+                    cancellationToken)
+                : await PlatformCapture.CaptureAsync(mode, preferences.IncludeCursor, cancellationToken), false);
 
         if (bytes is null)
         {
@@ -207,8 +228,8 @@ internal sealed partial class EditorWindow
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (OperatingSystem.IsWindows() && preferences.PlayCaptureSound)
-            WindowsCapture.PlaySound();
+        if ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && preferences.PlayCaptureSound)
+            ScreenAccess.PlaySound();
         await FinishStillCaptureAsync(bytes, mode, forceEditor, pin);
     }
 
@@ -350,7 +371,39 @@ internal sealed partial class EditorWindow
         }
     }
 
+    // From a shortcut the page under the pointer scrolls; otherwise, or when the pointer rests on SnipIt, the page
+    // to scroll is clicked first.
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private async Task<byte[]?> CaptureMacScrollingAsync(bool atPointer, CancellationToken cancellationToken)
+    {
+        var pointer = ScreenAccess.PointerPosition();
+        var start = atPointer && pointer is { } at && !ScreenAccess.IsOwnWindowAt(at) ? pointer : null;
+        var restoreEditor = IsVisible;
+        if (restoreEditor)
+            Hide();
+        try
+        {
+            if (restoreEditor)
+                await Task.Delay(200, cancellationToken);
+            if (start is null)
+            {
+                start = await ScrollingCaptureWindow.PickPointAsync(Screens.All, pointer, cancellationToken);
+                if (start is null)
+                    return null;
+                // The shade is gone and the clicked window is in front by the time the page is looked up.
+                await Task.Delay(180, cancellationToken);
+            }
+            return await CaptureScrollingAsync(start.Value, !restoreEditor, cancellationToken);
+        }
+        finally
+        {
+            if (restoreEditor && !cancellationToken.IsCancellationRequested)
+                Show();
+        }
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
     private async Task<byte[]?> CaptureScrollingAsync(PixelPoint point, bool editorOutOfSight, CancellationToken cancellationToken)
     {
         try

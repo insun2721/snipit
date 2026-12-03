@@ -9,6 +9,7 @@ using Avalonia.Threading;
 namespace SnipIt.Desktop;
 
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 internal sealed class GifRecordingWindow : Window
 {
     private readonly CancellationTokenSource stop = new();
@@ -70,9 +71,9 @@ internal sealed class GifRecordingWindow : Window
         {
             try
             {
-                if (TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+                if (TryGetPlatformHandle() is not null)
                 {
-                    WindowsCapture.ExcludeWindowFromCapture(handle.Handle);
+                    ScreenAccess.ExcludeFromCapture(this);
                     frame = new RecordingFrame(area);
                     frame.ShowFrame();
                 }
@@ -112,7 +113,12 @@ internal sealed class GifRecordingWindow : Window
                 }
                 status.Text = UiLanguage.Get("Preparing GIF…");
                 var frames = recorded;
-                var gif = await Task.Run(() => ImageExport.EncodeGif(frames.Count, frames.Read, frames.Delay, area.Width, area.Height), closing);
+                var gif = await Task.Run(() =>
+                {
+                    // Frames are at the display's resolution, which on a Mac is more pixels than the area has points.
+                    var size = ScreenAccess.PngSize(frames.Read(0));
+                    return ImageExport.EncodeGif(frames.Count, frames.Read, frames.Delay, size.Width, size.Height);
+                }, closing);
                 if (completion.TrySetResult(gif))
                     Close();
             }
@@ -175,6 +181,10 @@ internal sealed class GifRecordingWindow : Window
         var diskFull = false;
         var time = Stopwatch.StartNew();
         var frames = new GifFrameFile();
+        // Each frame is read and compressed on a worker thread. On a Mac two may be under way at once, so an area
+        // that takes longer than the frame interval to read and compress still keeps up with the frame rate.
+        var underWay = OperatingSystem.IsMacOS() ? 3 : 1;
+        var pending = new Queue<(int At, Task<byte[]> Png)>();
         try
         {
             byte[]? last = null;
@@ -182,12 +192,11 @@ internal sealed class GifRecordingWindow : Window
             // intervals, so the animation plays back as long as the recording took.
             var shown = new List<int>();
             static int Hundredths(TimeSpan elapsed) => (int)Math.Round(elapsed.TotalMilliseconds / 10);
-            while (!stop.IsCancellationRequested && time.Elapsed < TimeSpan.FromSeconds(seconds))
+            // Stores the oldest frame under way. False once the recording has to end.
+            bool Keep()
             {
-                closing.ThrowIfCancellationRequested();
-                var frameTime = time.Elapsed;
-                var frame = WindowsCapture.Snapshot(area, cursor).Png;
-                var at = Hundredths(frameTime);
+                var (at, capture) = pending.Dequeue();
+                var frame = capture.GetAwaiter().GetResult();
                 // A change that comes sooner than the shortest delay waits for the next capture.
                 if (last is null || at - shown[^1] >= shortestDelay && (!skipDuplicates || !frame.AsSpan().SequenceEqual(last)))
                 {
@@ -197,18 +206,32 @@ internal sealed class GifRecordingWindow : Window
                     if (last is not null && frames.Bytes + frame.Length > space)
                     {
                         diskFull = true;
-                        break;
+                        return false;
                     }
                     frames.Add(frame);
                     shown.Add(at);
                     last = frame;
                     storedBytes?.Invoke(frames.Bytes);
                 }
-                if (frames.Count >= maxFrames)
-                    break;
+                return frames.Count < maxFrames;
+            }
+            var ended = false;
+            while (!ended && !stop.IsCancellationRequested && time.Elapsed < TimeSpan.FromSeconds(seconds))
+            {
+                closing.ThrowIfCancellationRequested();
+                var frameTime = time.Elapsed;
+                pending.Enqueue((Hundredths(frameTime), Task.Run(() => ScreenAccess.Snapshot(area, cursor))));
+                while (!ended && pending.Count > 0 && (pending.Count >= underWay || pending.Peek().Png.IsCompleted))
+                    ended = !Keep();
                 var delay = interval - (time.Elapsed - frameTime);
-                if (delay > TimeSpan.Zero)
+                if (!ended && delay > TimeSpan.Zero)
                     stop.WaitHandle.WaitOne(delay);
+            }
+            // Frames still under way when the recording stopped belong to it.
+            while (!ended && pending.Count > 0)
+            {
+                closing.ThrowIfCancellationRequested();
+                ended = !Keep();
             }
             var end = Math.Max(Hundredths(time.Elapsed), (shown.Count > 0 ? shown[^1] : 0) + shortestDelay);
             for (var i = 0; i < frames.Count; i++)

@@ -50,7 +50,7 @@ internal sealed class SettingsWindow : Window
         var autoPin = Check("Pin new captures above other windows", preferences.PinNewCaptures);
         var sound = Check("Play a capture sound", preferences.PlayCaptureSound);
         var startInTray = Check("Start in tray", preferences.StartInTray);
-        var runAtLogin = Check("Run at Windows sign-in", preferences.RunAtLogin);
+        var runAtLogin = Check(windows ? "Run at Windows sign-in" : "Open at login", preferences.RunAtLogin);
         var fit = Check("Fit new images to the window", preferences.FitToWindow);
         var updates = Check("Check for SnipIt updates", preferences.CheckUpdates);
         var autoDownload = Check("Download updates automatically", preferences.AutoDownloadUpdates);
@@ -102,7 +102,7 @@ internal sealed class SettingsWindow : Window
         }
 
         var general = new List<Control> { Setting("Interface language", language), Setting("Theme", theme) };
-        if (windows)
+        if (windows || OperatingSystem.IsMacOS())
             general.Add(runAtLogin);
         general.Add(startInTray);
         AddSection("General", general.ToArray());
@@ -113,17 +113,27 @@ internal sealed class SettingsWindow : Window
             capture.AddRange([cursor, sound, Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe),
                 Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            // macOS draws its own area and window selection, so its shade and magnifier settings do not apply.
+            capture.AddRange([cursor, sound, Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
+        }
         AddSection("Capture", capture.ToArray());
         AddSection("Edit", fit);
 
         var shortcuts = new List<Control>();
         var captureKeys = new Dictionary<CaptureMode, TextBox>();
-        if (windows)
+        if (windows || OperatingSystem.IsMacOS())
         {
             shortcuts.AddRange([SectionLabel("Global capture shortcuts"), Hint("Click a box and press the keys to use. Backspace clears it.")]);
             foreach (var (mode, binding) in preferences.CaptureKeys)
             {
-                var input = ShortcutBox(binding, () => Report(null), () => Report("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."));
+                if (!windows && !MacCaptureShortcuts.Modes.Contains(mode))
+                    continue;
+                var shown = windows ? binding : MacCaptureShortcuts.TryParse(binding, out _) ? MacCaptureShortcuts.Display(binding) : "";
+                var input = ShortcutBox(shown, () => Report(null), () => Report(windows
+                    ? "Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen."
+                    : "Use unique global shortcuts with ⌘ or ⌥, such as ⌘⇧C."));
                 shortcuts.Add(Setting(EditorWindow.CaptureModeLabel(mode), input));
                 captureKeys.Add(mode, input);
             }
@@ -308,7 +318,18 @@ internal sealed class SettingsWindow : Window
             foreach (var (mode, box) in captureKeys)
             {
                 var binding = box.Text?.Trim() ?? "";
-                if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
+                if (!windows)
+                {
+                    // A Mac box shows ⌘⇧C; it is stored as Cmd+Shift+C.
+                    binding = MacShortcutText(binding);
+                    if (binding.Length != 0 && (!MacCaptureShortcuts.TryParse(binding, out var shortcut) ||
+                        !captureGestures.Add(new KeyGesture(shortcut.Key, shortcut.Gesture))))
+                    {
+                        ReportShortcut("Use unique global shortcuts with ⌘ or ⌥, such as ⌘⇧C.", box);
+                        return;
+                    }
+                }
+                else if (binding.Length != 0 && (!WindowsCaptureShortcuts.TryParse(binding, out var gesture, out _) ||
                     !captureGestures.Add(gesture!)))
                 {
                     ReportShortcut("Use unique global shortcuts such as Ctrl+Shift+C or PrintScreen.", box);
@@ -387,6 +408,26 @@ internal sealed class SettingsWindow : Window
     }
 
     // Records the pressed combination instead of asking for its spelling to be typed.
+    // ⌘⌥⇧C as shown in a Mac shortcut box, back to the Cmd+Alt+Shift+C it is stored as.
+    private static string MacShortcutText(string shown)
+    {
+        if (shown.Length == 0 || shown.Contains('+'))
+            return shown;
+        var parts = new List<string>();
+        var rest = shown;
+        foreach (var (symbol, word) in new[] { ("⌘", "Cmd"), ("⌥", "Alt"), ("⇧", "Shift") })
+        {
+            if (!rest.Contains(symbol))
+                continue;
+            parts.Add(word);
+            rest = rest.Replace(symbol, "");
+        }
+        if (rest.Length == 1 && char.IsDigit(rest[0]))
+            rest = "D" + rest;
+        parts.Add(rest);
+        return string.Join("+", parts);
+    }
+
     private static TextBox ShortcutBox(string binding, Action accepted, Action rejected)
     {
         var box = new TextBox { Text = binding, IsReadOnly = true, PlaceholderText = "Not assigned" };
@@ -405,6 +446,20 @@ internal sealed class SettingsWindow : Window
             if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or
                 Key.LWin or Key.RWin or Key.None or Key.System or Key.ImeProcessed)
                 return;
+            if (OperatingSystem.IsMacOS())
+            {
+                // On a Mac the Command key leads; Control is left to other apps.
+                var mac = (modifiers.HasFlag(KeyModifiers.Meta) ? "Cmd+" : "") + (modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "") +
+                    (modifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : "") + args.Key;
+                if (modifiers.HasFlag(KeyModifiers.Control) || !MacCaptureShortcuts.TryParse(mac, out _))
+                {
+                    rejected();
+                    return;
+                }
+                box.Text = MacCaptureShortcuts.Display(mac);
+                accepted();
+                return;
+            }
             var name = (modifiers.HasFlag(KeyModifiers.Control) ? "Ctrl+" : "") + (modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "") +
                 (modifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : "") +
                 (args.Key == Key.PrintScreen ? "PrintScreen" : args.Key.ToString());
