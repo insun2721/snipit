@@ -72,9 +72,19 @@ internal static class MacScreen
         finally { CFRelease(pointerEvent); }
     }
 
-    // Part of the screen as a PNG at the display's own resolution (twice the points on a Retina display), in sRGB.
-    // Windows set to stay out of captures, such as SnipIt's recording controls, are not in it.
+    // Part of the screen as a PNG at the display's own resolution (twice the points on a Retina display). Windows set
+    // to stay out of captures, such as SnipIt's recording controls, are not in it. The PNG is compressed lightly:
+    // GIF recording takes many of these a second, and they are only kept until the GIF or scrolling image is made.
     internal static byte[] Snapshot(PixelRect area, bool cursor)
+    {
+        using var bitmap = Capture(area, cursor);
+        using var pixels = bitmap.PeekPixels() ?? throw new InvalidOperationException("macOS could not capture the screen.");
+        using var encoded = pixels.Encode(new SKPngEncoderOptions(SKPngEncoderFilterFlags.Sub, 1))
+            ?? throw new InvalidOperationException("macOS could not capture the screen.");
+        return encoded.ToArray();
+    }
+
+    private static SKBitmap Capture(PixelRect area, bool cursor)
     {
         var image = CGWindowListCreateImage(new CGRect(area.X, area.Y, area.Width, area.Height), 1 /* on screen only */, 0, 0);
         if (image == 0)
@@ -85,31 +95,66 @@ internal static class MacScreen
             var height = (int)CGImageGetHeight(image);
             if (width <= 0 || height <= 0)
                 throw new InvalidOperationException("macOS could not capture the screen.");
-            using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-            var space = SrgbSpace();
-            // Premultiplied first, little endian: the BGRA layout of the bitmap.
-            var context = CGBitmapContextCreate(bitmap.GetPixels(), (nuint)width, (nuint)height, 8, (nuint)bitmap.RowBytes, space, 2 | 2 << 12);
-            CGColorSpaceRelease(space);
-            if (context == 0)
-                throw new InvalidOperationException("macOS could not capture the screen.");
+            var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
             try
             {
-                CGContextDrawImage(context, new CGRect(0, 0, width, height), image);
-                if (cursor)
-                    DrawCursor(context, area, width / (double)area.Width, height);
+                // The screen comes as 32-bit BGRA, which is copied as it is; another layout is drawn into the bitmap.
+                var info = CGImageGetBitmapInfo(image);
+                var copied = CGImageGetBitsPerPixel(image) == 32 && (info & 0x7000) == 0x2000 && (info & 0x1F) is 2 or 4 or 6 &&
+                    CopyPixels(image, bitmap);
+                if (!copied || cursor)
+                    Draw(bitmap, copied ? 0 : image, cursor ? area : null);
+                return bitmap;
             }
-            finally { CGContextRelease(context); }
-            using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-            return encoded.ToArray();
+            catch
+            {
+                bitmap.Dispose();
+                throw;
+            }
         }
         finally { CFRelease(image); }
     }
 
-    private static IntPtr SrgbSpace()
+    private static bool CopyPixels(IntPtr image, SKBitmap bitmap)
     {
-        var name = Marshal.ReadIntPtr(NativeLibrary.GetExport(CoreGraphicsLibrary.Value, "kCGColorSpaceSRGB"));
-        var space = CGColorSpaceCreateWithName(name);
-        return space != 0 ? space : CGColorSpaceCreateDeviceRGB();
+        var data = CGDataProviderCopyData(CGImageGetDataProvider(image));
+        if (data == 0)
+            return false;
+        try
+        {
+            var stride = (int)CGImageGetBytesPerRow(image);
+            var source = CFDataGetBytePtr(data);
+            var target = bitmap.GetPixels();
+            var row = new byte[bitmap.Width * 4];
+            if ((long)stride * (bitmap.Height - 1) + row.Length > CFDataGetLength(data))
+                return false;
+            for (var y = 0; y < bitmap.Height; y++)
+            {
+                Marshal.Copy(source + (nint)y * stride, row, 0, row.Length);
+                Marshal.Copy(row, 0, target + (nint)y * bitmap.RowBytes, row.Length);
+            }
+            return true;
+        }
+        finally { CFRelease(data); }
+    }
+
+    // Draws the screen image, the pointer, or both into the bitmap.
+    private static void Draw(SKBitmap bitmap, IntPtr screen, PixelRect? pointerArea)
+    {
+        var space = CGColorSpaceCreateDeviceRGB();
+        // Premultiplied first, little endian: the BGRA layout of the bitmap.
+        var context = CGBitmapContextCreate(bitmap.GetPixels(), (nuint)bitmap.Width, (nuint)bitmap.Height, 8, (nuint)bitmap.RowBytes, space, 2 | 2 << 12);
+        CGColorSpaceRelease(space);
+        if (context == 0)
+            throw new InvalidOperationException("macOS could not capture the screen.");
+        try
+        {
+            if (screen != 0)
+                CGContextDrawImage(context, new CGRect(0, 0, bitmap.Width, bitmap.Height), screen);
+            if (pointerArea is { } area)
+                DrawCursor(context, area, bitmap.Width / (double)area.Width, bitmap.Height);
+        }
+        finally { CGContextRelease(context); }
     }
 
     // Draws the pointer as macOS shows it now, at its place in the area. A context's origin is its bottom left.
@@ -230,27 +275,20 @@ internal static class MacScreen
     internal static bool IsStillThere(ScrollView view) =>
         WindowAt(view.Point, skipOwn: true) is { } window && window.Number == view.Root && window.Bounds == view.Frame;
 
-    // Scrolls the view down. Each turn checks the target first, so a closed, moved or covered window never passes
-    // the input on to something else. The scroll goes straight to the app, or with throughPointer as if from the
-    // mouse, for apps that only follow the real one; that needs the pointer over the view.
-    internal static bool ScrollDown(ScrollView view, int notches, bool throughPointer)
+    // Scrolls the view down as the mouse wheel would, at the pointer: apps on a Mac take scrolling only from there.
+    // The pointer has to rest on the view, and each turn checks the target first, so a closed, moved or covered
+    // window, or a pointer moved away, never passes the scroll on to something else.
+    internal static bool ScrollDown(ScrollView view, int notches)
     {
-        if (!IsStillThere(view))
-            return false;
-        if (throughPointer && (!view.Area.Contains(PointerPosition()) || !IsStillThere(view with { Point = PointerPosition() })))
+        var pointer = PointerPosition();
+        if (!IsStillThere(view) || !view.Area.Contains(pointer) || !IsStillThere(view with { Point = pointer }))
             return false;
         var scroll = CGEventCreateScrollWheelEvent2(0, 0 /* pixels */, 1, -PointsPerNotch * notches, 0, 0);
         if (scroll == 0)
             return false;
         try
         {
-            if (throughPointer)
-                CGEventPost(0 /* HID */, scroll);
-            else
-            {
-                CGEventSetLocation(scroll, new CGPoint { X = view.Point.X + .5, Y = view.Point.Y + .5 });
-                CGEventPostToPid(view.Owner, scroll);
-            }
+            CGEventPost(0 /* HID */, scroll);
             return true;
         }
         finally { CFRelease(scroll); }
@@ -342,7 +380,8 @@ internal static class MacScreen
 
     private static PixelRect? ScrollAreaAt(PixelPoint point, int owner)
     {
-        var system = AXUIElementCreateSystemWide();
+        // Asked of the app itself: the system-wide element does not answer for every app.
+        var system = AXUIElementCreateApplication(owner);
         if (system == 0)
             return null;
         var roleKey = CFString("AXRole");
@@ -353,8 +392,7 @@ internal static class MacScreen
         try
         {
             AXUIElementSetMessagingTimeout(system, 1f);
-            if (AXUIElementCopyElementAtPosition(system, point.X + .5f, point.Y + .5f, out element) != 0 || element == 0 ||
-                AXUIElementGetPid(element, out var pid) != 0 || pid != owner)
+            if (AXUIElementCopyElementAtPosition(system, point.X + .5f, point.Y + .5f, out element) != 0 || element == 0)
                 return null;
             for (var depth = 0; depth < 40 && element != 0; depth++)
             {
@@ -422,10 +460,8 @@ internal static class MacScreen
 
     [DllImport(CoreGraphics)] private static extern IntPtr CGEventCreate(IntPtr source);
     [DllImport(CoreGraphics)] private static extern CGPoint CGEventGetLocation(IntPtr pointerEvent);
-    [DllImport(CoreGraphics)] private static extern void CGEventSetLocation(IntPtr pointerEvent, CGPoint location);
     [DllImport(CoreGraphics)] private static extern IntPtr CGEventCreateScrollWheelEvent2(IntPtr source, int units, uint wheelCount, int wheel1, int wheel2, int wheel3);
     [DllImport(CoreGraphics)] private static extern void CGEventPost(int tap, IntPtr inputEvent);
-    [DllImport(CoreGraphics)] private static extern void CGEventPostToPid(int pid, IntPtr inputEvent);
     [DllImport(CoreGraphics)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool CGEventSourceKeyState(int state, ushort key);
     [DllImport(CoreGraphics)] private static extern ulong CGEventSourceFlagsState(int state);
     [DllImport(CoreGraphics)] private static extern IntPtr CGWindowListCreateImage(CGRect bounds, uint listOption, uint windowId, uint imageOption);
@@ -435,13 +471,19 @@ internal static class MacScreen
     [DllImport(CoreGraphics)] private static extern CGRect CGDisplayBounds(uint display);
     [DllImport(CoreGraphics)] private static extern nuint CGImageGetWidth(IntPtr image);
     [DllImport(CoreGraphics)] private static extern nuint CGImageGetHeight(IntPtr image);
-    [DllImport(CoreGraphics)] private static extern IntPtr CGColorSpaceCreateWithName(IntPtr name);
+    [DllImport(CoreGraphics)] private static extern nuint CGImageGetBitsPerPixel(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern uint CGImageGetBitmapInfo(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern nuint CGImageGetBytesPerRow(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGImageGetDataProvider(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGDataProviderCopyData(IntPtr provider);
     [DllImport(CoreGraphics)] private static extern IntPtr CGColorSpaceCreateDeviceRGB();
     [DllImport(CoreGraphics)] private static extern void CGColorSpaceRelease(IntPtr space);
     [DllImport(CoreGraphics)] private static extern IntPtr CGBitmapContextCreate(IntPtr data, nuint width, nuint height, nuint bitsPerComponent, nuint bytesPerRow, IntPtr space, uint bitmapInfo);
     [DllImport(CoreGraphics)] private static extern void CGContextDrawImage(IntPtr context, CGRect rect, IntPtr image);
     [DllImport(CoreGraphics)] private static extern void CGContextRelease(IntPtr context);
     [DllImport(CoreFoundation)] private static extern void CFRelease(IntPtr value);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFDataGetBytePtr(IntPtr data);
+    [DllImport(CoreFoundation)] private static extern nint CFDataGetLength(IntPtr data);
     [DllImport(CoreFoundation)] private static extern nint CFArrayGetCount(IntPtr array);
     [DllImport(CoreFoundation)] private static extern IntPtr CFArrayGetValueAtIndex(IntPtr array, nint index);
     [DllImport(CoreFoundation)] private static extern IntPtr CFDictionaryGetValue(IntPtr dictionary, IntPtr key);
@@ -450,18 +492,16 @@ internal static class MacScreen
     [DllImport(CoreFoundation)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool CFNumberGetValue(IntPtr number, int type, out double value);
     [DllImport(CoreFoundation, CharSet = CharSet.Unicode)] private static extern IntPtr CFStringCreateWithCharacters(IntPtr allocator, string characters, nint length);
     [DllImport(CoreFoundation)] private static extern nint CFStringGetLength(IntPtr text);
-    [DllImport(CoreFoundation)] private static extern void CFStringGetCharacters(IntPtr text, CFRange range, [Out] char[] buffer);
+    [DllImport(CoreFoundation, CharSet = CharSet.Unicode)] private static extern void CFStringGetCharacters(IntPtr text, CFRange range, [Out] char[] buffer);
     [DllImport(CoreFoundation)] private static extern nuint CFGetTypeID(IntPtr value);
     [DllImport(CoreFoundation)] private static extern nuint CFStringGetTypeID();
     [DllImport(ApplicationServices)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool AXIsProcessTrusted();
     [DllImport(ApplicationServices)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool AXIsProcessTrustedWithOptions(IntPtr options);
-    [DllImport(ApplicationServices)] private static extern IntPtr AXUIElementCreateSystemWide();
     [DllImport(ApplicationServices)] private static extern IntPtr AXUIElementCreateApplication(int pid);
     [DllImport(ApplicationServices)] private static extern int AXUIElementSetMessagingTimeout(IntPtr element, float seconds);
     [DllImport(ApplicationServices)] private static extern int AXUIElementCopyElementAtPosition(IntPtr application, float x, float y, out IntPtr element);
     [DllImport(ApplicationServices)] private static extern int AXUIElementCopyAttributeValue(IntPtr element, IntPtr attribute, out IntPtr value);
     [DllImport(ApplicationServices)] private static extern int AXUIElementSetAttributeValue(IntPtr element, IntPtr attribute, IntPtr value);
-    [DllImport(ApplicationServices)] private static extern int AXUIElementGetPid(IntPtr element, out int pid);
     [DllImport(ApplicationServices)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool AXValueGetValue(IntPtr value, int type, out CGPoint point);
     [DllImport(ApplicationServices)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool AXValueGetValue(IntPtr value, int type, out CGSize size);
     [DllImport(ObjC)] private static extern IntPtr sel_registerName(string name);

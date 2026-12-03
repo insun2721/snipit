@@ -82,7 +82,7 @@ internal static class ScreenAccess
         if (OperatingSystem.IsWindows())
             return WindowsCapture.ScrollDown(view, notches, throughPointer);
         if (OperatingSystem.IsMacOS())
-            return MacScreen.ScrollDown(view, notches, throughPointer);
+            return MacScreen.ScrollDown(view, notches); // always at the pointer on a Mac
         throw new PlatformNotSupportedException();
     }
 

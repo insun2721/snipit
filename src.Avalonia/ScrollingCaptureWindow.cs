@@ -69,7 +69,9 @@ internal static class ScrollingCaptureWindow
             ScreenAccess.ExcludeFromCapture(toolbar);
             escape = ScreenAccess.TakeEscape(toolbar, Finish);
             ScreenAccess.BringToFront(view);
-            summary.Text = UiLanguage.Get("Scrolling and capturing · Esc keeps what is captured");
+            summary.Text = UiLanguage.Get(OperatingSystem.IsMacOS()
+                ? "Scrolling and capturing · keep the pointer on the page · Esc keeps what is captured"
+                : "Scrolling and capturing · Esc keeps what is captured");
             await Task.Delay(180, stop.Token);
             var first = await Task.Run(() => ScreenAccess.Snapshot(area, false), stop.Token);
             scale = ScreenAccess.PngSize(first).Width / (double)area.Width;
@@ -83,7 +85,8 @@ internal static class ScrollingCaptureWindow
             var largestStep = 0;
             var still = 0;
             var lost = 0;
-            var throughPointer = false;
+            // A Mac only scrolls an app at the pointer, so it starts there.
+            var throughPointer = OperatingSystem.IsMacOS();
             while (!stop.IsCancellationRequested)
             {
                 if (escape is null && ScreenAccess.EscapeDown())
