@@ -94,7 +94,8 @@ internal sealed partial class EditorWindow
         using var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = UiLanguage.Get(gif ? "Save GIF recording" : "Save screenshot"),
-            SuggestedFileName = $"SnipIt.{format}",
+            // Named after when it is saved, such as 20261207_153045.png, so saves do not overwrite one another.
+            SuggestedFileName = $"{DateTime.Now:yyyyMMdd_HHmmss}.{format}",
             DefaultExtension = format,
             SuggestedStartLocation = defaultFolder,
             FileTypeChoices = gif ? [formats[suggested]] : [formats[suggested], .. formats.Where((_, index) => index != suggested)]
