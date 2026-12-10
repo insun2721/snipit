@@ -159,6 +159,73 @@ internal sealed class ScrollingImage : IDisposable
         return encoded.ToArray();
     }
 
+    // The part of the view that moved between two frames, in their pixels: an app that scrolls only one panel,
+    // such as a web app's list beside a fixed menu and under a fixed bar, leaves those still. Null when no large
+    // enough part moved, as when only a few values on the page changed.
+    internal static PixelBox? MovingPart(byte[] before, byte[] after)
+    {
+        using var first = Decode(before);
+        using var second = Decode(after);
+        if (first.Width != second.Width || first.Height != second.Height)
+            return null;
+        int width = first.Width, height = first.Height;
+        var columns = new int[width];
+        var rows = new int[height];
+        var a = first.Bytes;
+        var b = second.Bytes;
+        var stride = first.RowBytes;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var at = y * stride + x * 4;
+                if (Math.Abs(a[at] - b[at]) + Math.Abs(a[at + 1] - b[at + 1]) + Math.Abs(a[at + 2] - b[at + 2]) <= 24)
+                    continue;
+                columns[x]++;
+                rows[y]++;
+            }
+        }
+        // A column or row counts as still when almost none of its pixels changed.
+        bool Moved(int changed, int length) => changed > length / 100;
+        var left = Array.FindIndex(columns, changed => Moved(changed, height));
+        var right = Array.FindLastIndex(columns, changed => Moved(changed, height));
+        var top = Array.FindIndex(rows, changed => Moved(changed, width));
+        var bottom = Array.FindLastIndex(rows, changed => Moved(changed, width));
+        if (left < 0 || top < 0)
+            return null;
+        // A scroll bar at the right edge would repeat its thumb at every seam. It is a narrow band that changed,
+        // parted from the content by a margin that did not: the band is left out and the margin kept.
+        var still = Math.Max(1, (bottom - top + 1) / 100);
+        var bar = right;
+        while (right - bar < 24 && bar > left && columns[bar] > still)
+            bar--;
+        var margin = bar;
+        while (margin > left && columns[margin] <= still)
+            margin--;
+        if (bar < right && bar - margin >= 4)
+            right = bar;
+        var part = new PixelBox(left, top, right - left + 1, bottom - top + 1);
+        // Scrolling moves most of what is in its panel; a clock or a counter changes only a little of it.
+        var movedRows = rows.Skip(top).Take(part.Height).Count(changed => Moved(changed, part.Width));
+        if (part.Width < Math.Max(32, width * 2 / 5) || part.Height < Math.Max(48, height * 2 / 5) || movedRows * 10 < part.Height * 3)
+            return null;
+        return part;
+    }
+
+    internal readonly record struct PixelBox(int X, int Y, int Width, int Height);
+
+    // A part of a frame as a PNG of its own.
+    internal static byte[] Crop(byte[] png, PixelBox part)
+    {
+        using var source = Decode(png);
+        using var subset = new SKBitmap();
+        if (!source.ExtractSubset(subset, new SKRectI(part.X, part.Y, part.X + part.Width, part.Y + part.Height)))
+            throw new InvalidDataException("Could not read the scrolling capture.");
+        using var image = SKImage.FromBitmap(subset);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded.ToArray();
+    }
+
     private static SKBitmap Decode(byte[] bytes) =>
         SKBitmap.Decode(bytes) ?? throw new InvalidDataException("Could not read the scrolling capture.");
 

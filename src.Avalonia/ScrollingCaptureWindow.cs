@@ -90,6 +90,7 @@ internal static class ScrollingCaptureWindow
             var throughPointer = OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
             // A Wayland desktop without remote control lets the user scroll; SnipIt joins what passes until Finish.
             var manual = !ScreenAccess.ScrollsByItself;
+            var narrowed = false;
             if (manual)
                 summary.Text = UiLanguage.Get("Scroll the page yourself · Finish keeps what is captured");
             while (!stop.IsCancellationRequested)
@@ -117,7 +118,38 @@ internal static class ScrollingCaptureWindow
                 await Task.Delay(manual ? 200 : 320, stop.Token);
 
                 var before = image.Height;
-                var state = await Task.Run(() => image.Add(ScreenAccess.Snapshot(area, false)), stop.Token);
+                var shot = await Task.Run(() => ScreenAccess.Snapshot(area, false), stop.Token);
+                var state = await Task.Run(() => image.Add(shot), stop.Token);
+                // Nothing joined yet and the frame does not follow on. When only a panel of the view moved, as in a
+                // web app whose list scrolls beside a fixed menu and under a fixed bar, the still parts are left out
+                // and the capture follows that panel from its first frame.
+                if (state == ScrollFrame.LostOverlap && !narrowed && image.Height == areaHeight)
+                {
+                    narrowed = true;
+                    var start = first;
+                    if (await Task.Run(() => ScrollingImage.MovingPart(start, shot), stop.Token) is { } part)
+                    {
+                        // Whole screen units, so the frames of the smaller area line up with the cropped pixels.
+                        var left = (int)Math.Ceiling(part.X / scale);
+                        var top = (int)Math.Ceiling(part.Y / scale);
+                        var panel = new PixelRect(area.X + left, area.Y + top,
+                            (int)Math.Floor((part.X + part.Width) / scale) - left, (int)Math.Floor((part.Y + part.Height) / scale) - top);
+                        var pixels = new ScrollingImage.PixelBox((int)Math.Round(left * scale), (int)Math.Round(top * scale),
+                            (int)Math.Round(panel.Width * scale), (int)Math.Round(panel.Height * scale));
+                        if (panel is { Width: >= 32, Height: >= 48 })
+                        {
+                            var panelEdge = (view.Frame.Bottom - panel.Bottom) * scale < corner ? corner : 0;
+                            var restarted = await Task.Run(() => new ScrollingImage(ScrollingImage.Crop(start, pixels), panelEdge), stop.Token);
+                            image.Dispose();
+                            image = restarted;
+                            area = panel;
+                            areaHeight = pixels.Height;
+                            before = image.Height;
+                            var moved = shot;
+                            state = await Task.Run(() => restarted.Add(ScrollingImage.Crop(moved, pixels)), stop.Token);
+                        }
+                    }
+                }
                 if (state is ScrollFrame.Appended or ScrollFrame.Limit)
                 {
                     still = lost = 0;
