@@ -253,7 +253,7 @@ internal sealed partial class EditorWindow : Window
             e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
         {
             e.Handled = true;
-            await RunCaptureAsync(CaptureMode.Region, editOnEscape: true);
+            await RunCaptureAsync(CaptureMode.Region);
         }
         else if (!busy && e.Key == Key.P && Surface.Document is not null &&
             e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
@@ -480,7 +480,7 @@ internal sealed partial class EditorWindow : Window
             return;
         windowsShortcuts?.Dispose();
         windowsShortcuts = new WindowsCaptureShortcuts(this, handle.Handle, preferences.CaptureKeys,
-            async mode => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true));
+            async mode => await RunCaptureAsync(mode, atPointer: true));
         SetShortcutStatus(windowsShortcuts.Unavailable.Count > 0
             ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", windowsShortcuts.Unavailable))
             : "");
@@ -497,7 +497,7 @@ internal sealed partial class EditorWindow : Window
         try
         {
             macShortcuts = new MacCaptureShortcuts(preferences.CaptureKeys,
-                async mode => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true));
+                async mode => await RunCaptureAsync(mode, atPointer: true));
             SetShortcutStatus(macShortcuts.Unavailable.Count > 0
                 ? UiLanguage.Format("Unavailable shortcuts: {0}. Another app may be using them.", string.Join(", ", macShortcuts.Unavailable))
                 : "");
@@ -520,7 +520,7 @@ internal sealed partial class EditorWindow : Window
         linuxShortcuts = null;
         linuxPortalShortcuts?.Cancel();
         linuxPortalShortcuts = null;
-        async void Capture(CaptureMode mode) => await RunCaptureAsync(mode, editOnEscape: true, atPointer: true);
+        async void Capture(CaptureMode mode) => await RunCaptureAsync(mode, atPointer: true);
         if (LinuxSession.IsX11)
         {
             try

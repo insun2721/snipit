@@ -53,7 +53,6 @@ internal static class UiLanguage
         ["Drag to highlight. Hold Shift for a horizontal stroke."] = "드래그해 강조하세요. Shift를 누르면 수평으로 그립니다.",
         ["Drag a rectangle to pixelate it."] = "모자이크를 적용할 부분을 드래그하세요.",
         ["Drag a rectangle to blur it."] = "흐리게 할 부분을 드래그하세요.",
-        ["Drag to select · Esc opens editor"] = "드래그해 영역 선택 · Esc는 편집창 열기",
         ["Drag to select · Esc cancels"] = "드래그해 영역 선택 · Esc는 취소",
         ["Point at a window and click to capture it · Esc cancels"] = "캡처할 창에 마우스를 올리고 클릭 · Esc는 취소",
         ["Click the page to capture while it scrolls · Esc cancels"] = "스크롤하며 캡처할 페이지를 클릭 · Esc는 취소",

@@ -9,7 +9,7 @@ namespace SnipIt.Desktop;
 internal sealed partial class EditorWindow
 {
     // atPointer: started by a global shortcut, so a scrolling capture begins on the content under the pointer.
-    internal Task RunCaptureAsync(CaptureMode mode, bool editOnEscape = false, bool pin = false, bool atPointer = false)
+    internal Task RunCaptureAsync(CaptureMode mode, bool pin = false, bool atPointer = false)
     {
         if (mode == CaptureMode.LastSilent)
         {
@@ -33,7 +33,7 @@ internal sealed partial class EditorWindow
             // Full-screen apps can minimize when an editor or selection overlay takes the foreground.
             return CaptureFullscreenAsync(foreground.Handle, screen.Bounds, mode);
         }
-        return RunAsync(() => CaptureAsync(mode, editOnEscape, pin, atPointer));
+        return RunAsync(() => CaptureAsync(mode, pin, atPointer));
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -202,7 +202,7 @@ internal sealed partial class EditorWindow
         }
     }
 
-    private async Task CaptureAsync(CaptureMode mode, bool editOnEscape, bool pin, bool atPointer)
+    private async Task CaptureAsync(CaptureMode mode, bool pin, bool atPointer)
     {
         var cancellationToken = closing.Token;
         if (OperatingSystem.IsMacOS() && !PlatformCapture.RequestMacScreenCaptureAccess())
@@ -220,7 +220,7 @@ internal sealed partial class EditorWindow
 
         await DismissCaptureNotificationsAsync(cancellationToken);
         var (bytes, forceEditor) = OperatingSystem.IsWindows()
-            ? await CaptureWindowsAsync(mode, editOnEscape, atPointer, cancellationToken)
+            ? await CaptureWindowsAsync(mode, atPointer, cancellationToken)
             : OperatingSystem.IsMacOS() && mode == CaptureMode.Scrolling
             ? (await CaptureMacScrollingAsync(atPointer, cancellationToken), true)
             : OperatingSystem.IsLinux()
@@ -329,7 +329,7 @@ internal sealed partial class EditorWindow
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool editOnEscape, bool atPointer,
+    private async Task<(byte[]? Bytes, bool ForceEditor)> CaptureWindowsAsync(CaptureMode mode, bool atPointer,
         CancellationToken cancellationToken)
     {
         var previousState = WindowState;
@@ -348,7 +348,7 @@ internal sealed partial class EditorWindow
             var snapshot = await WindowsCapture.SnapshotAsync(cancellationToken,
                 preferences.IncludeCursor && mode is CaptureMode.Region or CaptureMode.Desktop);
             var selection = mode is CaptureMode.Region or CaptureMode.Scrolling or CaptureMode.Window
-                ? await WindowsCaptureOverlay.SelectAsync(snapshot, editOnEscape && mode == CaptureMode.Region,
+                ? await WindowsCaptureOverlay.SelectAsync(snapshot,
                     cancellationToken, preferences, mode)
                 : new WindowsCaptureOverlay.Selection(snapshot.Bounds);
             if (mode == CaptureMode.Scrolling)
@@ -370,7 +370,7 @@ internal sealed partial class EditorWindow
                 return (await Task.Run(() => WindowsCapture.Snapshot(area, preferences.IncludeCursor).Png, cancellationToken), false);
             }
             return selection.Bounds is { } region
-                ? (await Task.Run(() => snapshot.Crop(region), cancellationToken), selection.OpenEditor)
+                ? (await Task.Run(() => snapshot.Crop(region), cancellationToken), false)
                 : (null, false);
         }
         finally
