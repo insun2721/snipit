@@ -123,7 +123,7 @@ internal sealed partial class App : Application
         }
 
         Add("Open SnipIt", editor.ShowEditor);
-        Add("Select area", async () => await editor.RunCaptureAsync(CaptureMode.Region, editOnEscape: true));
+        Add("Select area", async () => await editor.RunCaptureAsync(CaptureMode.Region));
         Add("Capture and pin", async () => await editor.RunCaptureAsync(CaptureMode.Region, pin: true));
         if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
         {
