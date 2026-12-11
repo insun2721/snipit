@@ -661,7 +661,7 @@ internal sealed partial class EditorWindow : Window
         CancelToolButton.Content = UiLanguage.Get(tool == EditorTool.Crop ? "Cancel" : "Done");
         ToolHint.Text = UiLanguage.Get(tool switch
         {
-            EditorTool.Crop => "Drag an edge or corner, or draw a new area.",
+            EditorTool.Crop => "Drag an edge or corner to crop. Drag the image to move it.",
             EditorTool.Rectangle => "Drag diagonally to draw a rectangle.",
             EditorTool.Arrow => "Drag from the tail to the arrow tip.",
             EditorTool.Pencil => "Drag on the image to draw.",

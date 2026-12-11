@@ -9,7 +9,7 @@
     <AssemblyTitle>SnipIt</AssemblyTitle>
     <Product>SnipIt</Product>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
-    <Version>2.8.17</Version>
+    <Version>2.8.18</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />

@@ -40,6 +40,7 @@ internal sealed class EditorSurface : Control
     private static readonly Cursor Vertical = new(StandardCursorType.SizeNorthSouth);
     private static readonly Cursor ForwardDiagonal = new(StandardCursorType.TopRightCorner);
     private static readonly Cursor BackDiagonal = new(StandardCursorType.TopLeftCorner);
+    private static readonly Cursor MoveImage = new(StandardCursorType.SizeAll);
 
     private readonly List<DrawingPointF> stroke = [];
     private Color strokeColor;
@@ -111,7 +112,7 @@ internal sealed class EditorSurface : Control
         crop = tool == EditorTool.Crop && Document is { } document ? new CropSelection(document.Region.Size) : null;
         stroke.Clear();
         panStart = null;
-        Cursor = tool == EditorTool.None ? null : Cross;
+        Cursor = tool switch { EditorTool.None => null, EditorTool.Crop => MoveImage, _ => Cross };
         RegionChanged?.Invoke();
         InvalidateVisual();
     }
@@ -219,9 +220,10 @@ internal sealed class EditorSurface : Control
         var edges = HitTest(position, layout);
         if (!layout.Image.Contains(position) && edges == CropEdges.None)
             return;
-        if (crop is not null)
+        // While cropping, the edges and corners set the crop; a drag anywhere else moves the image, as without a tool.
+        if (crop is not null && edges != CropEdges.None)
             crop.StartDrag(ToPixel(position, layout), edges);
-        else if (Tool == EditorTool.None)
+        else if (Tool == EditorTool.None || crop is not null)
         {
             panStart = position;
             originalPan = pan;
@@ -286,7 +288,7 @@ internal sealed class EditorSurface : Control
                 CropEdges.Top or CropEdges.Bottom => Vertical,
                 (CropEdges.Left | CropEdges.Top) or (CropEdges.Right | CropEdges.Bottom) => BackDiagonal,
                 (CropEdges.Right | CropEdges.Top) or (CropEdges.Left | CropEdges.Bottom) => ForwardDiagonal,
-                _ => Cross
+                _ => MoveImage
             };
         }
     }
