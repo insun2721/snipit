@@ -232,6 +232,9 @@ internal sealed partial class EditorWindow
 
         if (bytes is null)
         {
+            // Cancelling a capture, such as with Esc in the area selection, comes back to the editor even when it was
+            // closed to the tray before.
+            ShowEditor();
             SetStatus("Capture cancelled.");
             return;
         }
