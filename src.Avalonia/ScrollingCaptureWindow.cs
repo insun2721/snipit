@@ -77,6 +77,7 @@ internal static class ScrollingCaptureWindow
             var first = await Task.Run(() => ScreenAccess.Snapshot(area, false), stop.Token);
             scale = ScreenAccess.PngSize(first).Width / (double)area.Width;
             areaHeight = (int)Math.Round(area.Height * scale);
+            var areaWidthPixels = ScreenAccess.PngSize(first).Width;
             // Windows and macOS round the bottom corners of a window, which reaches into a view that ends at its edge.
             var corner = (int)Math.Ceiling(10 * (OperatingSystem.IsMacOS() ? scale : toolbar.Screens.ScreenFromPoint(point)?.Scaling ?? 1));
             var edge = (view.Frame.Bottom - area.Bottom) * scale < corner ? corner : 0;
@@ -120,15 +121,17 @@ internal static class ScrollingCaptureWindow
                 var before = image.Height;
                 var shot = await Task.Run(() => ScreenAccess.Snapshot(area, false), stop.Token);
                 var state = await Task.Run(() => image.Add(shot), stop.Token);
-                // Nothing joined yet and the frame does not follow on. When only a panel of the view moved, as in a
-                // web app whose list scrolls beside a fixed menu and under a fixed bar, the still parts are left out
-                // and the capture follows that panel from its first frame.
-                if (state == ScrollFrame.LostOverlap && !narrowed && image.Height == areaHeight)
+                // The first turn that moved anything shows what scrolls. When parts of the view stay put, such as a
+                // fixed bar or menu beside a panel that scrolls, a page's fixed header or a floating button, the
+                // capture starts again on what moved, so those parts are not joined again at every seam.
+                if (state is ScrollFrame.Appended or ScrollFrame.LostOverlap or ScrollFrame.Limit && !narrowed)
                 {
                     narrowed = true;
                     var start = first;
-                    if (await Task.Run(() => ScrollingImage.MovingPart(start, shot), stop.Token) is { } part)
+                    if (await Task.Run(() => ScrollingImage.MovingPart(start, shot), stop.Token) is { } moving &&
+                        (moving.Overlay > 0 || moving.Part != new ScrollingImage.PixelBox(0, 0, areaWidthPixels, areaHeight)))
                     {
+                        var part = moving.Part;
                         // Whole screen units, so the frames of the smaller area line up with the cropped pixels.
                         var left = (int)Math.Ceiling(part.X / scale);
                         var top = (int)Math.Ceiling(part.Y / scale);
@@ -138,7 +141,7 @@ internal static class ScrollingCaptureWindow
                             (int)Math.Round(panel.Width * scale), (int)Math.Round(panel.Height * scale));
                         if (panel is { Width: >= 32, Height: >= 48 })
                         {
-                            var panelEdge = (view.Frame.Bottom - panel.Bottom) * scale < corner ? corner : 0;
+                            var panelEdge = Math.Max((view.Frame.Bottom - panel.Bottom) * scale < corner ? corner : 0, moving.Overlay);
                             var restarted = await Task.Run(() => new ScrollingImage(ScrollingImage.Crop(start, pixels), panelEdge), stop.Token);
                             image.Dispose();
                             image = restarted;
