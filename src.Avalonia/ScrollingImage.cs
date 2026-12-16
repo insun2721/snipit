@@ -159,21 +159,25 @@ internal sealed class ScrollingImage : IDisposable
         return encoded.ToArray();
     }
 
-    // The part of the view that moved between two frames, in their pixels: an app that scrolls only one panel,
-    // such as a web app's list beside a fixed menu and under a fixed bar, leaves those still. Null when no large
-    // enough part moved, as when only a few values on the page changed.
-    internal static PixelBox? MovingPart(byte[] before, byte[] after)
+    // What a scroll moved between two frames, in their pixels. Parts of the view that stay put while it scrolls,
+    // such as a fixed bar or menu beside a panel that scrolls, a page's fixed header or sidebar, or a floating
+    // button, would otherwise be joined again at every seam. Still parts with something on them are left out; still
+    // margins that are blank stay, so the capture keeps its width. Overlay is how many rows at the bottom of the
+    // part are covered by something that floats there: they come only from the last frame, like a window's rounded
+    // corners. Null when no large enough part moved, as when only a few values on the page changed.
+    internal static Moving? MovingPart(byte[] before, byte[] after)
     {
         using var first = Decode(before);
         using var second = Decode(after);
         if (first.Width != second.Width || first.Height != second.Height)
             return null;
         int width = first.Width, height = first.Height;
-        var columns = new int[width];
-        var rows = new int[height];
         var a = first.Bytes;
         var b = second.Bytes;
         var stride = first.RowBytes;
+        var changed = new bool[width * height];
+        var columns = new int[width];
+        var rows = new int[height];
         for (var y = 0; y < height; y++)
         {
             for (var x = 0; x < width; x++)
@@ -181,36 +185,152 @@ internal sealed class ScrollingImage : IDisposable
                 var at = y * stride + x * 4;
                 if (Math.Abs(a[at] - b[at]) + Math.Abs(a[at + 1] - b[at + 1]) + Math.Abs(a[at + 2] - b[at + 2]) <= 24)
                     continue;
+                changed[y * width + x] = true;
                 columns[x]++;
                 rows[y]++;
             }
         }
-        // A column or row counts as still when almost none of its pixels changed.
-        bool Moved(int changed, int length) => changed > length / 100;
-        var left = Array.FindIndex(columns, changed => Moved(changed, height));
-        var right = Array.FindLastIndex(columns, changed => Moved(changed, height));
-        var top = Array.FindIndex(rows, changed => Moved(changed, width));
-        var bottom = Array.FindLastIndex(rows, changed => Moved(changed, width));
-        if (left < 0 || top < 0)
+        int Light(int x, int y)
+        {
+            var at = y * stride + x * 4;
+            return (a[at] * 19 + a[at + 1] * 183 + a[at + 2] * 54) >> 8;
+        }
+        // A column that changed in more than a pixel or two moved with the content, even where it is sparse.
+        bool Moved(int count) => count > 2;
+        var left = Array.FindIndex(columns, Moved);
+        var right = Array.FindLastIndex(columns, Moved);
+        if (left < 0)
             return null;
         // A scroll bar at the right edge would repeat its thumb at every seam. It is a narrow band that changed,
         // parted from the content by a margin that did not: the band is left out and the margin kept.
-        var still = Math.Max(1, (bottom - top + 1) / 100);
         var bar = right;
-        while (right - bar < 24 && bar > left && columns[bar] > still)
+        while (right - bar < 24 && bar > left && Moved(columns[bar]))
             bar--;
         var margin = bar;
-        while (margin > left && columns[margin] <= still)
+        while (margin > left && !Moved(columns[margin]))
             margin--;
-        if (bar < right && bar - margin >= 4)
+        var scrollBar = bar < right && bar - margin >= 4;
+        if (scrollBar)
             right = bar;
+        // Rows are judged between those columns, so a scroll bar's moving thumb does not count for a fixed bar
+        // beside it.
+        var rowChanges = new int[height];
+        for (var y = 0; y < height; y++)
+            for (var x = left; x <= right; x++)
+                if (changed[y * width + x])
+                    rowChanges[y]++;
+        var top = Array.FindIndex(rowChanges, Moved);
+        var bottom = Array.FindLastIndex(rowChanges, Moved);
+        if (top < 0)
+            return null;
+        // The bands that stayed put at the sides are left out only where something is drawn that did not change at
+        // all, such as a menu or a bar; blank margins and anything that changed even a little stay.
+        // A blank column: one plain shade from top to bottom, given back as that shade, or -1.
+        int BlankColumn(int x)
+        {
+            int low = 255, high = 0;
+            for (var y = top; y <= bottom; y += 2)
+            {
+                var light = Light(x, y);
+                low = Math.Min(low, light);
+                high = Math.Max(high, light);
+            }
+            return high - low <= 10 ? (low + high) / 2 : -1;
+        }
+        bool BlankRow(int y, int from, int to)
+        {
+            int low = 255, high = 0;
+            for (var x = from; x <= to; x += 2)
+            {
+                var light = Light(x, y);
+                low = Math.Min(low, light);
+                high = Math.Max(high, light);
+            }
+            return high - low <= 10;
+        }
+        int ColumnChanges(int x)
+        {
+            var count = 0;
+            for (var y = top; y <= bottom; y++)
+                if (changed[y * width + x])
+                    count++;
+            return count;
+        }
+        // A margin runs on while its shade does: a sidebar or a border beside it is another shade, and ends it.
+        int Widen(int edge, int step, int limit)
+        {
+            var shade = -1;
+            for (var x = edge + step; x != limit + step; x += step)
+            {
+                var blank = BlankColumn(x);
+                if (blank < 0)
+                {
+                    if (ColumnChanges(x) == 0)
+                        break;
+                    shade = -1;
+                }
+                else if (shade >= 0 && Math.Abs(blank - shade) > 12)
+                    break;
+                else
+                    shade = blank;
+                edge = x;
+            }
+            return edge;
+        }
+        left = Widen(left, -1, 0);
+        if (!scrollBar)
+            right = Widen(right, 1, width - 1);
+        int RowChanges(int y)
+        {
+            var count = 0;
+            for (var x = left; x <= right; x++)
+                if (changed[y * width + x])
+                    count++;
+            return count;
+        }
+        while (top > 0 && (BlankRow(top - 1, left, right) || RowChanges(top - 1) > 0))
+            top--;
+        while (bottom < height - 1 && (BlankRow(bottom + 1, left, right) || RowChanges(bottom + 1) > 0))
+            bottom++;
         var part = new PixelBox(left, top, right - left + 1, bottom - top + 1);
         // Scrolling moves most of what is in its panel; a clock or a counter changes only a little of it.
-        var movedRows = rows.Skip(top).Take(part.Height).Count(changed => Moved(changed, part.Width));
+        var movedRows = rows.Skip(top).Take(part.Height).Count(count => count > part.Width / 100);
         if (part.Width < Math.Max(32, width * 2 / 5) || part.Height < Math.Max(48, height * 2 / 5) || movedRows * 10 < part.Height * 3)
             return null;
-        return part;
+        // Something that floats over the panel near its bottom, such as a button, stays put with detail in it while
+        // the content around it moves. Upright lines, such as the sides of cards or a table's columns, stay put too
+        // but run down the whole panel; columns that stay put that far are not taken for something floating.
+        bool StillDetail(int x, int y) => !changed[y * width + x] && Math.Abs(Light(x, y) - Light(x - 1, y)) > 24;
+        var upright = new bool[width];
+        for (var x = left + 1; x < right; x++)
+        {
+            var count = 0;
+            for (var y = top; y <= bottom; y++)
+                if (StillDetail(x, y))
+                    count++;
+            upright[x] = count * 2 > part.Height;
+        }
+        var overlay = 0;
+        for (var y = bottom; y >= bottom - part.Height * 2 / 5; y--)
+        {
+            var run = 0;
+            var found = false;
+            for (var x = left + 1; x < right && !found; x++)
+            {
+                run = StillDetail(x, y) && !upright[x] ? run + 1 : Math.Max(0, run - 1);
+                found = run >= 4;
+            }
+            if (found)
+                overlay = bottom - y + 1;
+        }
+        // Only the detail of what floats is found, not its plain body or shadow, so the band is made generous. The
+        // band's rows come from the last frame only, so a wider one loses nothing.
+        if (overlay > 0)
+            overlay = Math.Min(part.Height / 4, overlay * 2 + 16);
+        return new Moving(part, overlay);
     }
+
+    internal readonly record struct Moving(PixelBox Part, int Overlay);
 
     internal readonly record struct PixelBox(int X, int Y, int Width, int Height);
 
