@@ -45,7 +45,7 @@ internal sealed class EditorSurface : Control
     private readonly List<DrawingPointF> stroke = [];
     private Color strokeColor;
     private float strokeWidth;
-    private bool horizontalHighlight;
+    private bool shiftHeld;
     private CropSelection? crop;
     private double? zoom;
     private Vector pan;
@@ -56,6 +56,7 @@ internal sealed class EditorSurface : Control
     internal EditorTool Tool { get; private set; }
     internal Color SelectedColor { get; set; } = Color.FromRgb(234, 49, 64);
     internal float SelectedWidth { get; set; } = 4;
+    internal bool EqualSides { get; set; }
     internal event Action? RegionChanged;
     internal event Action? HistoryChanged;
     internal event Action? ZoomChanged;
@@ -156,12 +157,21 @@ internal sealed class EditorSurface : Control
             if (!rasterized)
                 foreach (var mark in document.Marks)
                     DrawAnnotation(context, mark, image, scale, source);
-            if (Annotation.Create(Tool, stroke, strokeColor, strokeWidth, horizontalHighlight) is { } preview)
+            if (CurrentMark() is { } preview)
                 DrawAnnotation(context, preview, image, scale, source);
 
             if (crop is not null)
                 DrawCrop(context, image, scale);
         }
+    }
+
+    // Shift draws a square or circle, or a level highlighter stroke.
+    private Annotation? CurrentMark()
+    {
+        IReadOnlyList<DrawingPointF> path = stroke;
+        if (Tool is EditorTool.Rectangle or EditorTool.Ellipse && (EqualSides || shiftHeld) && stroke.Count > 1)
+            path = [stroke[0], SquareDrag.End(stroke[0], stroke[^1], Document!.Region)];
+        return Annotation.Create(Tool, path, strokeColor, strokeWidth, shiftHeld);
     }
 
     private static void DrawAnnotation(DrawingContext context, Annotation annotation, Rect image, double scale, DrawingRectangle source)
@@ -240,7 +250,7 @@ internal sealed class EditorSurface : Control
             stroke.Add(ToAnnotationPoint(ToPixel(position, layout)));
             strokeColor = SelectedColor;
             strokeWidth = SelectedWidth;
-            horizontalHighlight = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            shiftHeld = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         }
 
         Focus();
@@ -270,10 +280,10 @@ internal sealed class EditorSurface : Control
         }
         else if (stroke.Count != 0)
         {
+            SetShift(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             var markPoint = ToAnnotationPoint(point);
             if (markPoint == stroke[^1])
                 return;
-            horizontalHighlight = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             if (Tool is EditorTool.Pencil or EditorTool.Highlight || stroke.Count == 1)
                 stroke.Add(markPoint);
             else
@@ -293,6 +303,29 @@ internal sealed class EditorSurface : Control
         }
     }
 
+    // Pressing or releasing Shift changes the shape at once, without waiting for the pointer to move.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key is Key.LeftShift or Key.RightShift)
+            SetShift(true);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key is Key.LeftShift or Key.RightShift)
+            SetShift(false);
+    }
+
+    private void SetShift(bool held)
+    {
+        if (stroke.Count == 0 || shiftHeld == held)
+            return;
+        shiftHeld = held;
+        InvalidateVisual();
+    }
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
@@ -300,7 +333,7 @@ internal sealed class EditorSurface : Control
             return;
 
         OnPointerMoved(e);
-        if (Document is { } document && Annotation.Create(Tool, stroke, strokeColor, strokeWidth, horizontalHighlight) is { } annotation)
+        if (Document is { } document && CurrentMark() is { } annotation)
         {
             document.Add(annotation);
             HistoryChanged?.Invoke();

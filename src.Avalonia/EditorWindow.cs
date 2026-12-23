@@ -88,6 +88,7 @@ internal sealed partial class EditorWindow : Window
         OpenItem.Click += async (_, _) => await RunAsync(OpenAsync);
         UndoButton.Click += (_, _) => StepHistory(redo: false);
         RedoButton.Click += (_, _) => StepHistory(redo: true);
+        EqualSidesButton.IsCheckedChanged += (_, _) => Surface.EqualSides = EqualSidesButton.IsChecked == true;
         ApplyCropButton.Click += (_, _) => ApplyCrop();
         CancelToolButton.Click += (_, _) => SelectTool(EditorTool.None);
         Surface.RegionChanged += UpdateDimensions;
@@ -655,6 +656,14 @@ internal sealed partial class EditorWindow : Window
             EditorTool.Line or EditorTool.Ellipse or EditorTool.Text;
         WidthOptions.IsVisible = tool is EditorTool.Rectangle or EditorTool.Arrow or EditorTool.Pencil or
             EditorTool.Line or EditorTool.Ellipse or EditorTool.Highlight;
+        EqualSidesButton.IsVisible = tool is EditorTool.Rectangle or EditorTool.Ellipse;
+        if (EqualSidesButton.IsVisible)
+        {
+            var circle = tool == EditorTool.Ellipse;
+            EqualSidesIcon.Data = UiChrome.Icon(circle ? "CircleIcon" : "SquareIcon").Data;
+            EqualSidesLabel.Text = UiLanguage.Get(circle ? "Circle" : "Square");
+            AutomationProperties.SetName(EqualSidesButton, EqualSidesLabel.Text);
+        }
         TextOptions.IsVisible = tool == EditorTool.Text;
         if (TextOptions.IsVisible)
             LoadInlineTextFonts();
@@ -662,11 +671,11 @@ internal sealed partial class EditorWindow : Window
         ToolHint.Text = UiLanguage.Get(tool switch
         {
             EditorTool.Crop => "Drag an edge or corner to crop. Drag the image to move it.",
-            EditorTool.Rectangle => "Drag diagonally to draw a rectangle.",
+            EditorTool.Rectangle => "Drag diagonally to draw a rectangle. Hold Shift for a square.",
             EditorTool.Arrow => "Drag from the tail to the arrow tip.",
             EditorTool.Pencil => "Drag on the image to draw.",
             EditorTool.Line => "Drag between two points.",
-            EditorTool.Ellipse => "Drag to draw an ellipse.",
+            EditorTool.Ellipse => "Drag to draw an ellipse. Hold Shift for a circle.",
             EditorTool.Text => "Click the image to type. Enter applies, Esc cancels.",
             EditorTool.Highlight => "Drag to highlight. Hold Shift for a horizontal stroke.",
             EditorTool.Mosaic => "Drag a rectangle to pixelate it.",

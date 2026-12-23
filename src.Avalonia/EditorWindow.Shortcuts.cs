@@ -89,6 +89,7 @@ internal sealed partial class EditorWindow
         Heading("Tools");
         foreach (var (tool, key) in preferences.ToolKeys)
             Row(ToolLabel(tool), key == Key.None ? UiLanguage.Get("Not assigned") : key.ToString());
+        Row("Draw a square or circle", "Shift+" + UiLanguage.Get("Drag"));
 
         list = right;
         Heading("Capture history");

@@ -9,5 +9,6 @@
     <Compile Include="../../src.Avalonia/Services/GitHubUpdateClient.cs" Link="GitHubUpdateClient.cs" />
     <Compile Include="../../src.Avalonia/Services/UpdateInstaller.cs" Link="UpdateInstaller.cs" />
     <Compile Include="../../src.Avalonia/Utils/HighlighterStroke.cs" Link="HighlighterStroke.cs" />
+    <Compile Include="../../src.Avalonia/Utils/SquareDrag.cs" Link="SquareDrag.cs" />
   </ItemGroup>
 </Project>
