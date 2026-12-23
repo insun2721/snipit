@@ -41,7 +41,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.historyToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.historyToggle:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.equalSides:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SnipAccentWashBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SnipAccentOutlineBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource SnipAccentTextBrush}" />
@@ -66,7 +66,7 @@
       <Setter Property="CornerRadius" Value="12" />
       <Setter Property="BoxShadow" Value="{DynamicResource SnipEditorShadow}" />
     </Style>
-    <Style Selector="Button.toolHistory">
+    <Style Selector="Button.toolHistory, ToggleButton.toolHistory">
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="Padding" Value="8,3" />
     </Style>
@@ -103,7 +103,7 @@
     <Style Selector="Button.primary Path.lineIcon">
       <Setter Property="Stroke" Value="{DynamicResource SnipEditorOnAccentBrush}" />
     </Style>
-    <Style Selector="ToggleButton.tool:checked Path.lineIcon">
+    <Style Selector="ToggleButton.tool:checked Path.lineIcon, ToggleButton.equalSides:checked Path.lineIcon">
       <Setter Property="Stroke" Value="{DynamicResource SnipAccentTextBrush}" />
     </Style>
     <Style Selector="Button:disabled Path.lineIcon, ToggleButton:disabled Path.lineIcon">
@@ -329,6 +329,12 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </StackPanel>
+                  <ToggleButton x:Name="EqualSidesButton" Classes="action toolHistory equalSides" IsVisible="False" ToolTip.Tip="Keep the sides equal (Shift)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path x:Name="EqualSidesIcon" Classes="lineIcon" />
+                      <TextBlock x:Name="EqualSidesLabel" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </ToggleButton>
                   <WrapPanel x:Name="TextOptions" ItemSpacing="5" LineSpacing="4" IsVisible="False" VerticalAlignment="Center">
                     <ComboBox x:Name="TextFontPicker" Width="126" PlaceholderText="System font" AutomationProperties.Name="Font" />
                     <ComboBox x:Name="TextSizePicker" Width="66" AutomationProperties.Name="Size (px)" ToolTip.Tip="Size (px)" />
