@@ -9,8 +9,8 @@ internal static class PlatformCapture
     internal static async Task<byte[]?> CaptureAsync(CancellationToken cancellationToken) =>
         await CaptureAsync(CaptureMode.Region, false, cancellationToken);
 
-    // macOS captures with its own screenshot tool: an area or a clicked window chosen on screen, or the whole display
-    // under the pointer. Linux always lets the desktop's portal ask what to capture.
+    // macOS captures with its own screenshot tool: a clicked window, the whole display under the pointer, or an area
+    // when Settings asks for macOS's selection instead of MacAreaPicker. Linux always lets the desktop's portal ask what to capture.
     internal static async Task<byte[]?> CaptureAsync(CaptureMode mode, bool cursor, CancellationToken cancellationToken)
     {
         if (OperatingSystem.IsLinux())
@@ -28,6 +28,12 @@ internal static class PlatformCapture
 
         throw new PlatformNotSupportedException("Screen capture is available on Windows, macOS and Linux.");
     }
+
+    // One window by its number, without its shadow, whatever covers it.
+    [SupportedOSPlatform("macos")]
+    internal static async Task<byte[]> CaptureMacWindowAsync(nint window, CancellationToken cancellationToken) =>
+        await CaptureMacAsync([$"-l{window}", "-o"], cancellationToken)
+        ?? throw new InvalidOperationException("No window is at that place to capture.");
 
     [SupportedOSPlatform("macos")]
     internal static bool RequestMacScreenCaptureAccess()

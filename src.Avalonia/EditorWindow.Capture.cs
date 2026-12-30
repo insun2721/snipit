@@ -223,6 +223,8 @@ internal sealed partial class EditorWindow
             ? await CaptureWindowsAsync(mode, atPointer, cancellationToken)
             : OperatingSystem.IsMacOS() && mode == CaptureMode.Scrolling
             ? (await CaptureMacScrollingAsync(atPointer, cancellationToken), true)
+            : OperatingSystem.IsMacOS() && mode == CaptureMode.Region && !preferences.UsesMacSystemSelection
+            ? (await CaptureMacAreaAsync(pin, cancellationToken), false)
             : OperatingSystem.IsLinux()
             ? await CaptureLinuxAsync(mode, atPointer, cancellationToken)
             : (OperatingSystem.IsMacOS() || pin || preferences.PinNewCaptures
@@ -312,7 +314,7 @@ internal sealed partial class EditorWindow
     }
 
     private async Task<byte[]?> CaptureWithEditorHiddenAsync(
-        Func<CancellationToken, Task<byte[]?>> capture, CancellationToken cancellationToken)
+        Func<CancellationToken, Task<byte[]?>> capture, CancellationToken cancellationToken, int hideDelay = 180)
     {
         var restoreEditor = IsVisible;
         if (restoreEditor)
@@ -321,7 +323,7 @@ internal sealed partial class EditorWindow
         try
         {
             if (restoreEditor)
-                await Task.Delay(180, cancellationToken);
+                await Task.Delay(hideDelay, cancellationToken);
             return await capture(cancellationToken);
         }
         finally
@@ -381,6 +383,20 @@ internal sealed partial class EditorWindow
             if (!cancellationToken.IsCancellationRequested && shouldMinimize)
                 WindowState = previousState;
         }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private async Task<byte[]?> CaptureMacAreaAsync(bool pin, CancellationToken cancellationToken)
+    {
+        var front = IsVisible ? 0 : MacScreen.FrontProcess();
+        // The editor has to be off the screen before the still picture of it is taken.
+        var bytes = await CaptureWithEditorHiddenAsync(
+            [System.Runtime.Versioning.SupportedOSPlatform("macos")] (token) => MacAreaPicker.PickAsync(preferences, token),
+            cancellationToken, hideDelay: 260);
+        // The selection took the keyboard. When no editor comes up after it, the app in use gets it back.
+        if (bytes is not null && front != 0 && (pin || preferences.PinNewCaptures || SilentCapture || preferences.ShowCaptureQuickCard))
+            MacScreen.BringToFront(front);
+        return bytes;
     }
 
     // From a shortcut the page under the pointer scrolls; otherwise, or when the pointer rests on SnipIt, the page

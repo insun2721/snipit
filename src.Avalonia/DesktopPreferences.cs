@@ -30,6 +30,10 @@ internal sealed class DesktopPreferences
     public string SaveFormat { get; set; } = "png";
     public int OverlayShade { get; set; } = 24;
     public int MagnifierPosition { get; set; }
+    // Unset until it is changed in the settings, so an untouched profile follows the app's own default.
+    public bool? MacSystemSelection { get; set; }
+    // SnipIt's own selection has not been tried on a real Mac yet, so macOS's stays the default.
+    internal bool UsesMacSystemSelection => MacSystemSelection ?? true;
     public int GifFramesPerSecond { get; set; } = 30;
     public int GifMaxSeconds { get; set; } = 60;
     public bool SkipDuplicateGifFrames { get; set; } = true;

@@ -119,7 +119,9 @@ internal sealed class EditorDocument : IDisposable
 
     private SKBitmap RenderPixels(DrawingRectangle region)
     {
-        var result = new SKBitmap(region.Width, region.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        // A Mac capture keeps the color profile of its display; everything else is plain sRGB, which needs none.
+        var colors = pixels.ColorSpace is { IsSrgb: false } space ? space : null;
+        var result = new SKBitmap(new SKImageInfo(region.Width, region.Height, SKColorType.Bgra8888, SKAlphaType.Premul, colors));
         try
         {
             DrawInto(result, region);
@@ -201,8 +203,8 @@ internal sealed class EditorDocument : IDisposable
         var destination = SKRect.Create(visible.X, visible.Y, visible.Width, visible.Height);
         if (mark.Effect == EditorTool.Mosaic)
         {
-            using var reduced = source.Resize(new SKImageInfo(Math.Max(1, visible.Width / 14), Math.Max(1, visible.Height / 14)),
-                new SKSamplingOptions(SKFilterMode.Linear));
+            using var reduced = source.Resize(new SKImageInfo(Math.Max(1, visible.Width / 14), Math.Max(1, visible.Height / 14),
+                SKImageInfo.PlatformColorType, SKAlphaType.Premul, source.ColorSpace), new SKSamplingOptions(SKFilterMode.Linear));
             if (reduced is null)
                 return;
             using var image = SKImage.FromBitmap(reduced);

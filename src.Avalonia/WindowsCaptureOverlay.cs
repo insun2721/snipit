@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,9 +15,11 @@ internal sealed class WindowsCaptureOverlay : Window
     private readonly TaskCompletionSource<Selection> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SelectionSurface surface;
     private readonly CaptureMode mode;
+    // A held key repeats; only its first press counts.
+    private bool spaceHeld;
 
     private WindowsCaptureOverlay(DesktopSnapshot snapshot, Bitmap preview, DesktopPreferences preferences,
-        CaptureMode mode, IReadOnlyList<CaptureWindow>? windows)
+        CaptureMode mode, IReadOnlyList<CaptureWindow> windows)
     {
         this.mode = mode;
         Title = mode switch
@@ -45,8 +46,9 @@ internal sealed class WindowsCaptureOverlay : Window
         CancellationToken cancellationToken, DesktopPreferences preferences, CaptureMode mode = CaptureMode.Region)
     {
         // A scrolling capture is aimed like a window capture; the clicked point then says which part of the window scrolls.
-        var windows = mode is CaptureMode.Window or CaptureMode.Scrolling ? WindowsCapture.CaptureWindows(snapshot.Bounds) : null;
-        if (windows is { Count: 0 })
+        // An area selection turns to the windows with Space.
+        var windows = WindowsCapture.CaptureWindows(snapshot.Bounds);
+        if (windows.Count == 0 && mode is CaptureMode.Window or CaptureMode.Scrolling)
             throw new InvalidOperationException("No active window is available to capture.");
         using var stream = new MemoryStream(snapshot.Png);
         using var preview = new Bitmap(stream);
@@ -98,6 +100,23 @@ internal sealed class WindowsCaptureOverlay : Window
             e.Handled = true;
             PickWindow(surface.HoveredWindow, surface.Pointer);
         }
+        else if (e.Key == Key.Space && mode == CaptureMode.Region)
+        {
+            e.Handled = true;
+            if (!spaceHeld)
+                surface.PressSpace();
+            spaceHeld = true;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key != Key.Space || !spaceHeld)
+            return;
+        e.Handled = true;
+        spaceHeld = false;
+        surface.ReleaseSpace();
     }
 
     private void PickWindow(CaptureWindow window, PixelPoint? point)
@@ -115,48 +134,61 @@ internal sealed class WindowsCaptureOverlay : Window
 
     private sealed class SelectionSurface : Control
     {
-        private static readonly IBrush Guide = new SolidColorBrush(Color.FromArgb(108, 96, 96, 96));
-        private static readonly IBrush Marker = new SolidColorBrush(Color.FromRgb(254, 43, 55));
-        private static readonly IBrush HintBackground = new SolidColorBrush(Color.FromArgb(214, 25, 31, 40));
-        private static readonly Pen SelectionBorder = new(Brushes.White, 1);
-        private static readonly Pen LoupeBorder = new(Brushes.White, 2);
         private readonly WindowsCaptureOverlay owner;
         private readonly Bitmap preview;
-        private readonly FormattedText hint;
         private readonly IBrush shade;
         private readonly int magnifierPosition;
-        private readonly IReadOnlyList<CaptureWindow>? windows;
+        private readonly IReadOnlyList<CaptureWindow> windows;
+        private FormattedText hint;
+        private bool picksWindow;
         private PixelPoint? pointer;
-        private PixelPoint? start;
+        private AreaDrag? drag;
 
         internal PixelRect Desktop { get; }
         internal PixelPoint? Pointer => pointer;
-        internal CaptureWindow HoveredWindow => pointer is { } point && windows is not null
+        internal CaptureWindow HoveredWindow => pointer is { } point && picksWindow
             ? windows.FirstOrDefault(window => window.Bounds.Contains(point))
             : default;
 
         internal SelectionSurface(WindowsCaptureOverlay owner, PixelRect desktop, Bitmap preview, DesktopPreferences preferences,
-            IReadOnlyList<CaptureWindow>? windows)
+            IReadOnlyList<CaptureWindow> windows)
         {
             this.owner = owner;
             Desktop = desktop;
             this.preview = preview;
             this.windows = windows;
-            pointer = windows is null ? null : WindowsCapture.PointerPosition();
-            shade = new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(preferences.OverlayShade, 0, 100) * 255 / 100), 0, 0, 0));
+            picksWindow = owner.mode != CaptureMode.Region;
+            pointer = picksWindow ? WindowsCapture.PointerPosition() : null;
+            shade = SelectionDrawing.Shade(preferences);
             magnifierPosition = preferences.MagnifierPosition;
             var instruction = owner.mode switch
             {
                 CaptureMode.Window => "Point at a window and click to capture it · Esc cancels",
                 CaptureMode.Scrolling => "Click the page to capture while it scrolls · Esc cancels",
-                _ => "Drag to select · Esc cancels"
+                _ => SelectionDrawing.AreaHint
             };
-            hint = new FormattedText(UiLanguage.Get(instruction),
-                CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 14, Brushes.White);
+            hint = SelectionDrawing.HintText(instruction);
             Focusable = true;
-            Cursor = new Cursor(windows is null ? StandardCursorType.None : StandardCursorType.Hand);
+            Cursor = new Cursor(picksWindow ? StandardCursorType.Hand : StandardCursorType.None);
             RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
         }
+
+        // Space carries the area while it is dragged out; before that it turns between an area and a whole window.
+        internal void PressSpace()
+        {
+            if (drag is not null)
+                drag.Carry(true);
+            else if (windows.Count > 0)
+            {
+                picksWindow = !picksWindow;
+                pointer ??= WindowsCapture.PointerPosition();
+                hint = SelectionDrawing.HintText(picksWindow ? SelectionDrawing.WindowHint : SelectionDrawing.AreaHint);
+                Cursor = new Cursor(picksWindow ? StandardCursorType.Hand : StandardCursorType.None);
+                InvalidateVisual();
+            }
+        }
+
+        internal void ReleaseSpace() => drag?.Carry(false);
 
         public override void Render(DrawingContext context)
         {
@@ -165,71 +197,27 @@ internal sealed class WindowsCaptureOverlay : Window
             context.FillRectangle(shade, canvas);
             if (HoveredWindow is { Handle: not 0 } window)
                 DrawSelection(context, window.Bounds);
-            if (start is null)
+            if (drag is null)
             {
                 var monitor = pointer is { } location ? owner.Screens.ScreenFromPoint(location) : owner.Screens.Primary;
-                var area = ToView(monitor?.Bounds ?? Desktop);
-                var label = new Rect(area.X + (area.Width - hint.Width) / 2 - 12, area.Y + 12, hint.Width + 24, hint.Height + 12);
-                context.DrawRectangle(HintBackground, null, label, 8, 8);
-                context.DrawText(hint, new Point(label.X + 12, label.Y + 6));
+                SelectionDrawing.Hint(context, hint, ToView(monitor?.Bounds ?? Desktop), 12);
             }
-            if (windows is not null || pointer is not { } current)
+            if (picksWindow || pointer is not { } at)
                 return;
 
-            if (start is { } anchor && Region(anchor, current) is { Width: > 0, Height: > 0 } selection)
+            var current = drag?.Corner ?? at;
+            if (drag?.Area is { Width: > 0, Height: > 0 } selection)
                 DrawSelection(context, selection);
 
             var marker = ToView(new PixelRect(current.X - 1, current.Y - 1, 2, 2));
-            context.FillRectangle(Marker, marker);
-            DrawMagnifier(context, current);
+            context.FillRectangle(SelectionDrawing.Marker, marker);
+            SelectionDrawing.Magnifier(context, preview, new PixelPoint(current.X - Desktop.X, current.Y - Desktop.Y),
+                ToView(new PixelRect(current.X, current.Y, 1, 1)).Position,
+                ToView(owner.Screens.ScreenFromPoint(current)?.Bounds ?? Desktop), magnifierPosition);
         }
 
-        private void DrawSelection(DrawingContext context, PixelRect selection)
-        {
-            var rect = ToView(selection);
-            context.DrawImage(preview, ToSource(selection), rect);
-            context.DrawRectangle(null, SelectionBorder, rect);
-        }
-
-        private void DrawMagnifier(DrawingContext context, PixelPoint current)
-        {
-            const int sampleSize = 15;
-            const int radius = sampleSize / 2;
-            const double zoom = 7;
-            const double side = sampleSize * zoom;
-            var sample = new PixelRect(current.X - radius, current.Y - radius, sampleSize, sampleSize);
-            var visibleSample = sample.Intersect(Desktop);
-            var monitor = owner.Screens.ScreenFromPoint(current)?.Bounds ?? Desktop;
-            var screen = ToView(monitor);
-            var point = ToView(new PixelRect(current.X, current.Y, 1, 1)).Position;
-            const double gap = 18;
-            var x = magnifierPosition switch
-            {
-                1 or 7 or 8 => point.X - side - gap,
-                2 or 6 => point.X - side / 2,
-                3 or 4 or 5 => point.X + gap,
-                _ => point.X + side + gap <= screen.Right ? point.X + gap : point.X - side - gap
-            };
-            var y = magnifierPosition switch
-            {
-                1 or 2 or 3 => point.Y - side - gap,
-                4 or 8 => point.Y - side / 2,
-                5 or 6 or 7 => point.Y + gap,
-                _ => point.Y + side + gap <= screen.Bottom ? point.Y + gap : point.Y - side - gap
-            };
-            x = Math.Clamp(x, screen.X, Math.Max(screen.X, screen.Right - side));
-            y = Math.Clamp(y, screen.Y, Math.Max(screen.Y, screen.Bottom - side));
-            var loupe = new Rect(x, y, side, side);
-            context.FillRectangle(Brushes.Black, loupe);
-            context.DrawImage(preview, ToSource(visibleSample),
-                new Rect(x + (visibleSample.X - sample.X) * zoom, y + (visibleSample.Y - sample.Y) * zoom,
-                    visibleSample.Width * zoom, visibleSample.Height * zoom));
-            var center = radius * zoom;
-            context.FillRectangle(Guide, new Rect(x + center, y, zoom, side));
-            context.FillRectangle(Guide, new Rect(x, y + center, side, zoom));
-            context.FillRectangle(Marker, new Rect(x + center, y + center, zoom, zoom));
-            context.DrawRectangle(null, LoupeBorder, loupe);
-        }
+        private void DrawSelection(DrawingContext context, PixelRect selection) =>
+            SelectionDrawing.Selection(context, preview, selection.Translate(new PixelVector(-Desktop.X, -Desktop.Y)), ToView(selection));
 
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
@@ -239,9 +227,10 @@ internal sealed class WindowsCaptureOverlay : Window
                 owner.Finish(null);
             else if (point.Properties.IsLeftButtonPressed)
             {
-                pointer = ToDesktop(point.Position);
-                if (windows is null)
-                    start = pointer;
+                var at = ToDesktop(point.Position);
+                pointer = at;
+                if (!picksWindow)
+                    drag = new AreaDrag(at, Desktop);
                 e.Pointer.Capture(this);
                 InvalidateVisual();
             }
@@ -250,7 +239,9 @@ internal sealed class WindowsCaptureOverlay : Window
         protected override void OnPointerMoved(PointerEventArgs e)
         {
             base.OnPointerMoved(e);
-            pointer = ToDesktop(e.GetPosition(this));
+            var at = ToDesktop(e.GetPosition(this));
+            pointer = at;
+            drag?.Move(at);
             InvalidateVisual();
         }
 
@@ -260,7 +251,7 @@ internal sealed class WindowsCaptureOverlay : Window
             if (e.InitialPressMouseButton != MouseButton.Left)
                 return;
 
-            if (windows is not null)
+            if (picksWindow)
             {
                 if (e.Pointer.Captured != this)
                     return;
@@ -270,10 +261,11 @@ internal sealed class WindowsCaptureOverlay : Window
                     owner.PickWindow(window, pointer);
                 return;
             }
-            if (start is not { } anchor)
+            if (drag is null)
                 return;
-            var selection = Region(anchor, ToDesktop(e.GetPosition(this)));
-            start = null;
+            drag.Move(ToDesktop(e.GetPosition(this)));
+            var selection = drag.Area;
+            drag = null;
             e.Pointer.Capture(null);
             if (selection is { Width: > 0, Height: > 0 })
                 owner.Finish(selection);
@@ -284,12 +276,9 @@ internal sealed class WindowsCaptureOverlay : Window
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
         {
             base.OnPointerCaptureLost(e);
-            start = null;
+            drag = null;
             InvalidateVisual();
         }
-
-        private static PixelRect Region(PixelPoint first, PixelPoint last) =>
-            new(Math.Min(first.X, last.X), Math.Min(first.Y, last.Y), Math.Abs(first.X - last.X), Math.Abs(first.Y - last.Y));
 
         private PixelPoint ToDesktop(Point point)
         {
@@ -305,7 +294,5 @@ internal sealed class WindowsCaptureOverlay : Window
             return new Rect((rect.X - viewOrigin.X) / scale, (rect.Y - viewOrigin.Y) / scale,
                 rect.Width / scale, rect.Height / scale);
         }
-
-        private Rect ToSource(PixelRect rect) => new(rect.X - Desktop.X, rect.Y - Desktop.Y, rect.Width, rect.Height);
     }
 }
