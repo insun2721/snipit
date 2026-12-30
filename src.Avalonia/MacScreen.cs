@@ -7,7 +7,7 @@ using SkiaSharp;
 
 namespace SnipIt.Desktop;
 
-// Screen and input access on macOS for GIF recording and scrolling capture: reading part of the screen, the
+// Screen and input access on macOS for area selection, GIF recording and scrolling capture: reading the screen, the
 // pointer, the windows under a point, and scrolling another app. Coordinates are screen points with the origin at
 // the top left of the main display, the same ones Avalonia uses for windows on a Mac.
 [SupportedOSPlatform("macos")]
@@ -77,15 +77,42 @@ internal static class MacScreen
     // GIF recording takes many of these a second, and they are only kept until the GIF or scrolling image is made.
     internal static byte[] Snapshot(PixelRect area, bool cursor)
     {
-        using var bitmap = Capture(area, cursor);
+        using var bitmap = Capture(area, cursor, out _);
         using var pixels = bitmap.PeekPixels() ?? throw new InvalidOperationException("macOS could not capture the screen.");
         using var encoded = pixels.Encode(new SKPngEncoderOptions(SKPngEncoderFilterFlags.Sub, 1))
             ?? throw new InvalidOperationException("macOS could not capture the screen.");
         return encoded.ToArray();
     }
 
-    private static SKBitmap Capture(PixelRect area, bool cursor)
+    // Every display as it looks now, to choose an area on.
+    internal static List<StillDisplay> CaptureDisplays(bool cursor)
     {
+        var displays = new uint[16];
+        if (CGGetActiveDisplayList((uint)displays.Length, displays, out var count) != 0 || count == 0)
+            throw new InvalidOperationException("macOS could not capture the screen.");
+        var stills = new List<StillDisplay>();
+        try
+        {
+            foreach (var display in displays.Take((int)count))
+            {
+                var bounds = CGDisplayBounds(display).ToPixelRect();
+                var picture = Capture(bounds, cursor, out var profile);
+                stills.Add(new StillDisplay(bounds, picture, profile));
+            }
+            return stills;
+        }
+        catch
+        {
+            foreach (var still in stills)
+                still.Picture.Dispose();
+            throw;
+        }
+    }
+
+    // profile: the color profile the pixels are in, when macOS gives one with them.
+    private static SKBitmap Capture(PixelRect area, bool cursor, out byte[]? profile)
+    {
+        profile = null;
         var image = CGWindowListCreateImage(new CGRect(area.X, area.Y, area.Width, area.Height), 1 /* on screen only */, 0, 0);
         if (image == 0)
             throw new InvalidOperationException("macOS could not capture the screen.");
@@ -104,6 +131,8 @@ internal static class MacScreen
                     CopyPixels(image, bitmap);
                 if (!copied || cursor)
                     Draw(bitmap, copied ? 0 : image, cursor ? area : null);
+                if (copied)
+                    profile = ColorProfile(image);
                 return bitmap;
             }
             catch
@@ -113,6 +142,21 @@ internal static class MacScreen
             }
         }
         finally { CFRelease(image); }
+    }
+
+    private static byte[]? ColorProfile(IntPtr image)
+    {
+        var space = CGImageGetColorSpace(image);
+        var data = space == 0 ? 0 : CGColorSpaceCopyICCData(space);
+        if (data == 0)
+            return null;
+        try
+        {
+            var profile = new byte[CFDataGetLength(data)];
+            Marshal.Copy(CFDataGetBytePtr(data), profile, 0, profile.Length);
+            return profile.Length == 0 ? null : profile;
+        }
+        finally { CFRelease(data); }
     }
 
     private static bool CopyPixels(IntPtr image, SKBitmap bitmap)
@@ -199,6 +243,16 @@ internal static class MacScreen
         Send(window, "setHasShadow:", 0);
     }
 
+    // A window that covers a whole display: above the menu bar, the Dock and full-screen apps, on every Space, and
+    // without a shadow or an opening animation.
+    internal static void CoverDisplay(TopLevel window)
+    {
+        Send(window, "setLevel:", 1000); // NSScreenSaverWindowLevel
+        Send(window, "setCollectionBehavior:", 1 | 1 << 4 | 1 << 6 | 1 << 8); // all Spaces, stationary, no window cycling, beside full screen
+        Send(window, "setAnimationBehavior:", 2); // none
+        Send(window, "setHasShadow:", 0);
+    }
+
     private static void Send(TopLevel window, string selector, nint value)
     {
         if (window.TryGetPlatformHandle() is not { } handle || handle.Handle == 0)
@@ -251,6 +305,32 @@ internal static class MacScreen
         catch (AggregateException) { }
         return area is { Width: >= 32, Height: >= 48 } && area.Contains(point)
             ? new ScrollView(window.Number, window.Bounds, area, point, window.Owner) : null;
+    }
+
+    // The process in front, or 0 when that is SnipIt itself or cannot be told.
+    internal static int FrontProcess()
+    {
+        var pool = objc_autoreleasePoolPush();
+        try
+        {
+            var application = objc_msgSend(objc_msgSend(objc_getClass("NSWorkspace"), Selector("sharedWorkspace")), Selector("frontmostApplication"));
+            var process = application == 0 ? 0 : (int)objc_msgSend(application, Selector("processIdentifier"));
+            return process <= 0 || process == Environment.ProcessId ? 0 : process;
+        }
+        finally { objc_autoreleasePoolPop(pool); }
+    }
+
+    // Gives the keyboard back to an app that SnipIt's selection took it from.
+    internal static void BringToFront(int process)
+    {
+        var pool = objc_autoreleasePoolPush();
+        try
+        {
+            var application = objc_msgSend_object(objc_getClass("NSRunningApplication"), Selector("runningApplicationWithProcessIdentifier:"), process);
+            if (application != 0)
+                objc_msgSend(application, Selector("activateWithOptions:"), 2 /* even though another app is active */);
+        }
+        finally { objc_autoreleasePoolPop(pool); }
     }
 
     internal static void BringToFront(ScrollView view)
@@ -314,12 +394,26 @@ internal static class MacScreen
         catch (System.ComponentModel.Win32Exception) { }
     }
 
-    // The front-most ordinary window that contains the point. Menu bar, Dock and other system layers do not count.
+    // The windows of other apps that an area selection can turn to, the front one first.
+    internal static List<CaptureWindow> CaptureWindows() =>
+        [.. ScreenWindows().Where(window => window.Owner != Environment.ProcessId).Select(window => new CaptureWindow(window.Number, window.Bounds))];
+
+    // The front-most ordinary window that contains the point.
     private static ScreenWindow? WindowAt(PixelPoint point, bool skipOwn)
     {
+        foreach (var window in ScreenWindows())
+            if (window.Bounds.Contains(point) && !(skipOwn && window.Owner == Environment.ProcessId))
+                return window;
+        return null;
+    }
+
+    // The ordinary windows on screen from front to back. Menu bar, Dock and other system layers do not count.
+    private static List<ScreenWindow> ScreenWindows()
+    {
+        var windows = new List<ScreenWindow>();
         var list = CGWindowListCopyWindowInfo(1 | 16 /* on screen, without desktop elements */, 0);
         if (list == 0)
-            return null;
+            return windows;
         var numberKey = CFString("kCGWindowNumber");
         var ownerKey = CFString("kCGWindowOwnerPID");
         var layerKey = CFString("kCGWindowLayer");
@@ -340,12 +434,9 @@ internal static class MacScreen
                 var boundsInfo = CFDictionaryGetValue(info, boundsKey);
                 if (boundsInfo == 0 || !CGRectMakeWithDictionaryRepresentation(boundsInfo, out var rect))
                     continue;
-                var bounds = rect.ToPixelRect();
-                if (!bounds.Contains(point) || skipOwn && owner == Environment.ProcessId)
-                    continue;
-                return new ScreenWindow(number, owner, bounds);
+                windows.Add(new ScreenWindow(number, owner, rect.ToPixelRect()));
             }
-            return null;
+            return windows;
         }
         finally
         {
@@ -475,6 +566,8 @@ internal static class MacScreen
     [DllImport(CoreGraphics)] private static extern uint CGImageGetBitmapInfo(IntPtr image);
     [DllImport(CoreGraphics)] private static extern nuint CGImageGetBytesPerRow(IntPtr image);
     [DllImport(CoreGraphics)] private static extern IntPtr CGImageGetDataProvider(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGImageGetColorSpace(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGColorSpaceCopyICCData(IntPtr space);
     [DllImport(CoreGraphics)] private static extern IntPtr CGDataProviderCopyData(IntPtr provider);
     [DllImport(CoreGraphics)] private static extern IntPtr CGColorSpaceCreateDeviceRGB();
     [DllImport(CoreGraphics)] private static extern void CGColorSpaceRelease(IntPtr space);
@@ -510,6 +603,7 @@ internal static class MacScreen
     [DllImport(ObjC)] private static extern void objc_autoreleasePoolPop(IntPtr pool);
     [DllImport(ObjC)] private static extern IntPtr objc_msgSend(IntPtr target, IntPtr selector);
     [DllImport(ObjC)] private static extern void objc_msgSend(IntPtr target, IntPtr selector, nint value);
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr objc_msgSend_object(IntPtr target, IntPtr selector, nint value);
     [DllImport(ObjC)] private static extern IntPtr objc_msgSend(IntPtr target, IntPtr selector, IntPtr first, IntPtr second, IntPtr third);
     [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern CGSize objc_msgSend_size(IntPtr target, IntPtr selector);
     [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern CGPoint objc_msgSend_point(IntPtr target, IntPtr selector);

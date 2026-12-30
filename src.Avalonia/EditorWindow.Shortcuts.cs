@@ -68,6 +68,11 @@ internal sealed partial class EditorWindow
             var shown = !OperatingSystem.IsMacOS() ? binding : MacCaptureShortcuts.TryParse(binding, out _) ? MacCaptureShortcuts.Display(binding) : "";
             Row(CaptureModeLabel(mode), shown.Length == 0 ? UiLanguage.Get("Not assigned") : shown);
         }
+        if (!OperatingSystem.IsLinux())
+        {
+            Row("Move the area while dragging", UiLanguage.Get("Hold Space"));
+            Row("Pick a window instead of an area", UiLanguage.Get("Space"));
+        }
         Row("Cancel the selection", "Esc");
 
         Heading("Editor");

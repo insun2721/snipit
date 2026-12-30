@@ -84,6 +84,7 @@ internal sealed class SettingsWindow : Window
         var loupe = new ComboBox { ItemsSource = new[] { "Automatic", "Top left", "Top", "Top right", "Right",
             "Bottom right", "Bottom", "Bottom left", "Left" }.Select(UiLanguage.Get).ToArray(), SelectedIndex = Math.Clamp(preferences.MagnifierPosition, 0, 8),
             HorizontalAlignment = HorizontalAlignment.Stretch };
+        var macSelection = Check("Use the macOS area selection", preferences.UsesMacSystemSelection);
         var fps = new ComboBox { ItemsSource = new[] { 15, 30, 60 }, SelectedItem = preferences.GifFramesPerSecond,
             HorizontalAlignment = HorizontalAlignment.Stretch };
         var duration = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Math.Clamp(preferences.GifMaxSeconds, 1, 180),
@@ -114,9 +115,21 @@ internal sealed class SettingsWindow : Window
             capture.AddRange([cursor, sound, Setting("Selection shade (%)", shade), Setting("Magnifier position", loupe),
                 Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
         }
-        else if (OperatingSystem.IsMacOS() || linux)
+        else if (OperatingSystem.IsMacOS())
         {
-            // macOS and Linux draw their own area selection, so the shade and magnifier settings do not apply.
+            // macOS's own selection has neither a shade nor a magnifier.
+            var shadeRow = Setting("Selection shade (%)", shade);
+            var loupeRow = Setting("Magnifier position", loupe);
+            void UpdateRows() => shadeRow.IsEnabled = loupeRow.IsEnabled = macSelection.IsChecked != true;
+            macSelection.IsCheckedChanged += (_, _) => UpdateRows();
+            UpdateRows();
+            capture.AddRange([cursor, sound, macSelection,
+                Hint("Turn it off to select with SnipIt's magnifier. The macOS selection leaves the pointer out."),
+                shadeRow, loupeRow, Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
+        }
+        else if (linux)
+        {
+            // Linux has its own area selection, so the shade and magnifier settings do not apply.
             capture.AddRange([cursor, sound, Setting("GIF frames per second", fps), Setting("GIF time limit (seconds)", duration), skip]);
         }
         AddSection("Capture", capture.ToArray());
@@ -370,6 +383,8 @@ internal sealed class SettingsWindow : Window
             preferences.SaveFormat = formats.SelectedItem as string ?? "png";
             preferences.OverlayShade = (int)(shade.Value ?? 24);
             preferences.MagnifierPosition = loupe.SelectedIndex;
+            if (macSelection.IsChecked != preferences.UsesMacSystemSelection)
+                preferences.MacSystemSelection = macSelection.IsChecked;
             preferences.GifFramesPerSecond = fps.SelectedItem is int selected ? selected : 30;
             preferences.GifMaxSeconds = (int)(duration.Value ?? 60);
             preferences.SkipDuplicateGifFrames = skip.IsChecked == true;
